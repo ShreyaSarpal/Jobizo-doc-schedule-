@@ -383,7 +383,20 @@ function parse(text,o){
   o=o||opts();o.untitled='Nurse';var custom=o.custom;
   var AG=String(o.agency==null?'8395916677, 9315987310, 9818661912, 9910937562, 9716566025, 9599494700, Jobizo':o.agency).split(',').map(function(x){return x.trim()}).filter(Boolean);
   function isAgency(snd){var d=digits(snd);return AG.some(function(a){var ad=digits(a);return ad.length>=10?d===ad:(a.length>2&&String(snd).toLowerCase().indexOf(a.toLowerCase())>-1)})}
-  var lastCancel=null,pendRepl=null;
+  var lastCancel=null,pendRepl=null,gotPend=null,noNeed=null;
+  var GOT=/\b(?:got|found|arranged|aligned|have\s+arranged)\s+(?:the|a|an|one|another)?\s*(?:doctor|dr|locum|staff|nurse)\b|\bwe\s+have\s+arranged\b/i;
+  var NONEED=/\b(in-?house|won'?t\s+need|wont\s+need|cancel\s+the\s+requirement|found\s+a\s+doctor|got\s+a\s+doctor|not\s+required|no\s+need)\b/i;
+  function cardName(nm){
+    var w=nm.replace(/^(dr|de)\b\.?\s*/i,'').split(/\s+/),keep=[];
+    for(var i=0;i<w.length&&keep.length<3;i++){if(/^(gyn\w*|obg\w*|ped\w*|paed\w*|peds|an(a)?esth\w*|radio\w*|surgeon|rmo|sr|new|old|delhi|noida|gurgaon|gurugram|faridabad|greater|ncr|sdel|rml|dnb|md|ms|locum|w|emergency|\d+)$/i.test(w[i]))break;keep.push(w[i])}
+    return cap(keep.join(' ').toLowerCase());
+  }
+  function fillGot(name,m){
+    if(!gotPend||gotPend.sender!==m.sender||m.ts-gotPend.ts>30*60000||!name)return;
+    var ph=gotPend.row;gotPend=null;
+    if(list.some(function(r){return r!==ph&&!r.removed&&r.role===ph.role&&sameName(r.base,name)&&same(r.date,ph.date)})){ph.removed=true;return}
+    ph.base=name;ph.notes=ph.notes.filter(function(n){return n.indexOf('name not shared')<0});addNote(ph,'Jobizo: got the doctor');
+  }
   var msgs=splitChat(text),list=[],seq=0,carries={},lastOffer=null,docCard=null,req=null,askers={},lastS=null,card=null,docPhones=[];
   function addNote(r,n){if(n&&r.notes.indexOf(n)<0)r.notes.push(n)}
   function newRow(x){
@@ -475,6 +488,7 @@ function parse(text,o){
   }
   function handleCard(line,m){
     var nm=line.replace(/\s*\(file attached\)\s*$/i,'').replace(/\.vcf$/i,'').trim();
+    if(/^(dr|de)\b/i.test(nm))fillGot(cardName(nm),m);
     if(/^(dr|de)\b|contacts?$/i.test(nm)||!/\b(nurse|nurae|ot|scrub|staff|gnm|anm)\b/i.test(nm)){card=null;return}
     var w=nm.split(/\s+/),keep=[],unit='';
     for(var i=0;i<w.length;i++){if(/^(ot|scrub|nurse|nurae|nurses|staff|gnm|anm|icu|ward|ltp|bmt|er|new|old|delhi|gurgaon|noida|faridabad)$/i.test(w[i])){if(/^(ot|scrub)$/i.test(w[i]))unit='OT';break}keep.push(w[i])}
@@ -487,7 +501,7 @@ function parse(text,o){
   msgs.forEach(function(m){
     var ctx={h:'',d:[],r:'',t:'',u:''},mc={contacts:[],repl:null,hdr:null};
     var carry=carries[m.sender];if(carry&&m.ts-carry.ts<=30*60000&&m.ts>=carry.ts)ctx={h:carry.h,d:carry.d.slice(),r:carry.r,t:carry.t,u:carry.u};
-    if(lastOffer&&m.sender!==lastOffer.sender&&(!Object.keys(askers).length||askers[m.sender])&&m.ts-lastOffer.ts<=3*3600000&&m.text.length<60&&/^\s*(ok(ay)?|yes|done|noted|sure|confirm(ed)?|go with her|you can align|both confirmed|\ud83d\udc4d)/i.test(m.text)&&!/\b(no|not|don'?t|wait|backup)\b/i.test(m.text)){
+    if(lastOffer&&m.sender!==lastOffer.sender&&(!Object.keys(askers).length||askers[m.sender])&&m.ts-lastOffer.ts<=3*3600000&&m.text.length<60&&/^\s*(?:hi+[\s,!]*)?(ok(ay)?|yes|done|noted|sure|confirm(ed)?|go with her|you can align|both confirmed|\ud83d\udc4d)/i.test(m.text)&&!/\b(no|not|don'?t|wait|backup)\b/i.test(m.text)){
       lastOffer.rows.forEach(function(r){if(r.status==='Offered'||r.status==='Backup'){r.status='Scheduled';r.statusTs=m.ts;r.firm=true;addNote(r,'Confirmed by hospital')}});lastOffer=null;
     }
     var L=m.text.split('\n'),c0=cleanLine(L[0]||'');
@@ -519,7 +533,7 @@ function parse(text,o){
           mc.contacts.push(r0);setLast(mc.contacts,m);return;
         }
       }
-      var dc=DRCONTACT.exec(line);if(dc){docPhones.push({name:dc[1],phone:dc[2].replace(/\s+/g,' ').trim()});docCard={name:dc[1],ts:m.ts,sender:m.sender};return}
+      var dc=DRCONTACT.exec(line);if(dc){fillGot(cardName(dc[1]),m);docPhones.push({name:dc[1],phone:dc[2].replace(/\s+/g,' ').trim()});docCard={name:dc[1],ts:m.ts,sender:m.sender};return}
       var lineDates=findDates(line.replace(/\+?\d[\d\s\-]{8,}\d/g,' '),m.rb).dates;
       line.split(/(?<!\b(?:Dr|DR|dr|Mr|Ms|Mrs|Prof|Mohd|De|St|Tab|No|Sr))[.!?]+\s+(?=\S)/).forEach(function(s){sentence(s,line,lineDates)});
     });
@@ -560,6 +574,7 @@ function parse(text,o){
               status:offer?'Offered':repl?'Replacement':(UPDATE.test(t)?'Updated':'Scheduled'),m:m,msg:line,assumed:assumed,firm:firmV&&!offer,
               notes:notes.concat(extra)});
           });
+          if(gotPend&&gotPend.sender===m.sender&&m.ts-gotPend.ts<=30*60000&&made[0]&&(!made[0].date||same(made[0].date,gotPend.row.date))){gotPend.row.removed=true;gotPend=null}
           setLast(made,m);if(offer)lastOffer={rows:(lastOffer&&lastOffer.sender===m.sender&&m.ts-lastOffer.ts<6e5?lastOffer.rows:[]).concat(made),ts:m.ts,sender:m.sender};
           if(repl){made.forEach(function(r){replaceByName(repl,r,m)});mc.repl=null}else made.forEach(function(r){usePending(r,m)});
         });
@@ -572,6 +587,17 @@ function parse(text,o){
         list.forEach(function(r){if((r.role==='Doctor')===isDoc&&r.date&&r.unit&&u&&u.split(' \u00b7 ').some(function(x){return r.unit.indexOf(x)>-1})&&dts.some(function(d){return same(d,r.date)})&&r.ts<m.ts&&r.status!=='Reached'){r.status='Cancelled';r.statusTs=m.ts;addNote(r,'Called off by hospital')}});
         return;
       }
+      /* "Got the doctor" / "We have arranged the doctor" */
+      if(!question&&!/\bif\b/i.test(t)&&GOT.test(t)){
+        if(isAgency(m.sender)){
+          var gd=dd.dates.length?dd.dates:(rq&&rq.d.length?rq.d:[m.date]),isN=/\b(staff|nurse)\b/i.test(t);
+          var ph=newRow({role:isN?'Nurse':'Doctor',untitled:isN,base:'(name not shared)',date:gd[0],time:tm.text||(rq&&rq.t)||'',unit:isN?unitS:(rq?rq.u:''),m:m,msg:line,hospital:o.defH,notes:['Jobizo: got the doctor, name not shared']});
+          if(noNeed&&m.ts-noNeed.ts<=2*3600000){ph.firm=false;ph.status='Offered';addNote(ph,'Hospital had said not needed');lastOffer={rows:[ph],ts:m.ts,sender:m.sender}}
+          gotPend={row:ph,ts:m.ts,sender:m.sender};setLast([ph],m);
+        }else noNeed={ts:m.ts};
+        return;
+      }
+      if(!isAgency(m.sender)&&NONEED.test(t))noNeed={ts:m.ts};
       /* status words for untitled names, or he/she */
       if(stm){
         var any=false,prev=0,mm,src=pp.clean;ST_RE.lastIndex=0;

@@ -1,0 +1,286 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Doctor visit schedule</title>
+<meta name="claude:search" content="Upload an exported WhatsApp chat text file and get a table of which doctor is visiting which hospital and when. Parses names, dates, weekdays, times and hospital names in the browser; filter, sort and copy the table. Also called chat to schedule extractor.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: one working column. Drop zone on top, summary line, filter bar, wide table that scrolls inside its own box. */
+:root{
+  --bg:#f5f7f8; --surface:#ffffff; --fg:#14232b; --muted:#5d6f78; --line:#dbe3e7;
+  --accent:#0b6e75; --accent-fg:#ffffff; --accent-soft:#dff1f2; --warn:#9a5b00; --warn-soft:#fbf0dc;
+  --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1a1f; --surface:#16252c; --fg:#e4edf0; --muted:#8ea2ab; --line:#27393f;
+  --accent:#4cc2c9; --accent-fg:#06262a; --accent-soft:#183a3f; --warn:#f0b75a; --warn-soft:#3a2d14; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1a1f; --surface:#16252c; --fg:#e4edf0; --muted:#8ea2ab; --line:#27393f;
+  --accent:#4cc2c9; --accent-fg:#06262a; --accent-soft:#183a3f; --warn:#f0b75a; --warn-soft:#3a2d14; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);margin:0;
+  padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:20px;min-width:0}
+h1{font-size:1.6rem;line-height:1.2;margin:0;font-weight:600;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0;max-width:62ch}
+.drop{background:var(--surface);border:1.5px dashed var(--line);border-radius:10px;padding:22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop strong{display:block;font-weight:600}
+.drop span.h{color:var(--muted);font-size:.9rem}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+button,.btn{font:inherit;font-weight:500;border-radius:7px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
+button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,label.btn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 16px}
+summary{cursor:pointer;font-weight:500}
+details .body{padding-top:10px;display:flex;flex-direction:column;gap:6px}
+input[type=text],input[type=search],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
+.note{color:var(--muted);font-size:.88rem;margin:0}
+.banner{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:.9rem}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.bar input[type=search]{flex:1 1 200px}
+.bar select{flex:0 1 200px}
+.count{color:var(--muted);font-size:.9rem;margin-left:auto}
+.tbox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;min-width:760px}
+th{position:sticky;top:0;text-align:left;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;white-space:nowrap}
+td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.date,td.time{font-family:var(--mono);font-size:.88rem;white-space:nowrap}
+td.doc{font-weight:600}
+td.msg{color:var(--muted);font-size:.85rem;max-width:320px}
+.none{color:var(--muted)}
+.pill{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 9px;font-size:.85rem}
+.empty{padding:28px;text-align:center;color:var(--muted)}
+@media (max-width:520px){.count{margin-left:0;width:100%}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Doctor visit schedule</h1>
+    <p class="sub">Upload an exported WhatsApp chat (.txt). The page finds doctor names, hospitals, dates and times, and lists them in a table. Your file is read in your browser and goes nowhere else.</p>
+  </header>
+
+  <div class="drop" id="drop">
+    <div><strong id="fname">Drop the chat .txt file here</strong><span class="h">WhatsApp: open chat, More, Export chat, Without media.</span></div>
+    <div class="btns">
+      <label class="btn primary" for="file">Choose file</label>
+      <input type="file" id="file" accept=".txt,text/plain">
+      <button type="button" id="sample">Try an example</button>
+    </div>
+  </div>
+
+  <details>
+    <summary>Help it find your hospitals (optional)</summary>
+    <div class="body">
+      <label for="hosp" class="note">Hospital or clinic names, separated by commas. Names ending in Hospital, Clinic, Nursing Home and similar are found automatically.</label>
+      <input type="text" id="hosp" placeholder="e.g. Apollo, Fortis, Max, Lilavati">
+      <button type="button" id="reparse" style="align-self:flex-start">Apply</button>
+    </div>
+  </details>
+
+  <div id="result" hidden>
+    <div id="banner" class="banner" hidden></div>
+    <div class="bar" style="margin-block:14px">
+      <input type="search" id="q" placeholder="Search doctor, hospital, text" aria-label="Search">
+      <select id="fdoc" aria-label="Filter by doctor"></select>
+      <select id="fhos" aria-label="Filter by hospital"></select>
+      <button type="button" id="copy">Copy table</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tbox">
+      <table>
+        <thead><tr>
+          <th data-k="sort">Date</th><th data-k="time">Time</th><th data-k="doctor">Doctor</th><th data-k="hospital">Hospital</th><th data-k="sender">Posted by</th><th data-k="msg">Original message</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+var MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+var WD=['sun','mon','tue','wed','thu','fri','sat'];
+var WDN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+var STOP=/^(is|are|will|be|at|in|on|to|from|and|the|visit|visiting|visits|going|goes|coming|available|timing|timings|today|tomorrow|opd|has|have|for|with|of|today's|sir|madam|mam|ji|hospital|clinic|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)$/i;
+var rows=[],allRows=[],sortKey='sort',sortDir=1,example=false;
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function clean(t){return t.replace(/[\u200e\u200f\u202f\u00a0]/g,' ')}
+
+/* ---- split chat into messages ---- */
+function splitChat(text){
+  var re=/^\[?(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s?([APap][Mm])?\]?\s*(?:-\s*)?(.*)$/;
+  var msgs=[],cur=null,a=[],lines=clean(text).split(/\r?\n/);
+  lines.forEach(function(l){
+    var m=re.exec(l);
+    if(m){cur={n1:+m[1],n2:+m[2],y:+m[3],body:m[7],lines:[m[7]]};msgs.push(cur)}
+    else if(cur){cur.lines.push(l)}
+  });
+  var dm=0,md=0;
+  msgs.forEach(function(x){if(x.n1>12)dm++;if(x.n2>12)md++});
+  var mdy=md>0&&dm===0;
+  msgs.forEach(function(x){
+    var d=mdy?x.n2:x.n1,mo=mdy?x.n1:x.n2,y=x.y<100?2000+x.y:x.y;
+    x.date=new Date(y,mo-1,d);
+    var full=x.lines.join('\n'),s=/^([^:\n]{1,60}?):\s([\s\S]*)$/.exec(full);
+    if(s){x.sender=s[1].trim();x.text=s[2]}else{x.sender='';x.text=''}
+  });
+  return msgs.filter(function(x){return x.sender&&x.text});
+}
+
+/* ---- field finders ---- */
+function findDoctors(line){
+  var re=/\b(?:[Dd][Rr]|Doctor|doctor)\b\.?\s*([A-Za-z][A-Za-z.'\u2019]*(?:\s+[A-Z][A-Za-z.'\u2019]*){0,2})/g,out=[],m;
+  while((m=re.exec(line))){
+    var w=m[1].trim().split(/\s+/),keep=[];
+    for(var i=0;i<w.length;i++){var c=w[i].replace(/[.'\u2019]+$/,'');if(!c||STOP.test(c))break;keep.push(w[i].replace(/\.$/,''))}
+    if(keep.length){var n=keep.join(' ');n=n.replace(/\b([a-z])/,function(c){return c.toUpperCase()});out.push('Dr. '+n)}
+  }
+  return out;
+}
+function findHospital(line,custom){
+  var i,m;
+  for(i=0;i<custom.length;i++){
+    var re=new RegExp('\\b'+custom[i].replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b(?:\\s+(?:Hospitals?|Clinic|Medical\\s+Cent(?:er|re)|Nursing\\s+Home))?','i');
+    if((m=re.exec(line)))return m[0].trim().replace(/\b\w/g,function(c){return c.toUpperCase()})
+  }
+  var kw=/((?:[A-Z][\w&.'\u2019\-]*\s+){0,4}(?:Hospitals?|Clinic|Clinics|Nursing Home|Medical Cent(?:er|re)|Healthcare|Health Care|Polyclinic|Diagnostics|Institute|Medicity|Mediclinic))\b/;
+  if((m=kw.exec(line))){
+    var w=m[1].split(/\s+/);
+    while(w.length>1&&STOP.test(w[0].replace(/[.,]/g,'')))w.shift();
+    return w.join(' ')
+  }
+  var at=/(?:\bat\b|@)\s+([A-Z][\w&.'\u2019\-]*(?:\s+[A-Z][\w&.'\u2019\-]*){0,3})/.exec(line);
+  if(at){var w2=at[1].split(/\s+/);while(w2.length&&STOP.test(w2[w2.length-1]))w2.pop();if(w2.length&&!STOP.test(w2[0]))return w2.join(' ')}
+  return '';
+}
+function findTime(line){
+  line=line.replace(/\b\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b/g,' ');
+  var m=/\b(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm)?\s?(?:-|to|\u2013)\s?\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm))\b/i.exec(line)
+    ||/\b(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm))\b/i.exec(line)
+    ||/\b((?:[01]?\d|2[0-3]):[0-5]\d(?:\s?(?:-|to|\u2013)\s?(?:[01]?\d|2[0-3]):[0-5]\d)?)\b/.exec(line);
+  return m?m[1].replace(/\s+/g,' ').toUpperCase():'';
+}
+function findDates(line,base){
+  var out=[],m,y=base.getFullYear();
+  function add(d){if(!isNaN(d))out.push(d)}
+  var r1=/\b(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?\b/g;
+  while((m=r1.exec(line))){var d=+m[1],mo=+m[2];if(mo>12&&d<=12){var t=d;d=mo;mo=t}
+    if(mo>=1&&mo<=12&&d>=1&&d<=31){var yy=m[3]?(+m[3]<100?2000+ +m[3]:+m[3]):y;var dt=new Date(yy,mo-1,d);if(!m[3]&&dt<new Date(base.getFullYear(),base.getMonth(),base.getDate()-200))dt=new Date(yy+1,mo-1,d);add(dt)}}
+  var mn='(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
+  var r2=new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+'+mn+'\\b(?:,?\\s+(\\d{4}))?','gi');
+  while((m=r2.exec(line)))add(new Date(m[3]?+m[3]:y,MONTHS.indexOf(m[2].toLowerCase()),+m[1]));
+  var r3=new RegExp('\\b'+mn+'\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?','gi');
+  while((m=r3.exec(line)))add(new Date(m[3]?+m[3]:y,MONTHS.indexOf(m[1].toLowerCase()),+m[2]));
+  if(out.length)return out;
+  var r4=/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b/gi;
+  while((m=r4.exec(line))){
+    var wd=WD.indexOf(m[1].slice(0,3).toLowerCase()),diff=(wd-base.getDay()+7)%7;
+    add(new Date(base.getFullYear(),base.getMonth(),base.getDate()+diff))
+  }
+  if(out.length)return out;
+  if(/\b(tomorrow|tmrw|tom)\b/i.test(line))return[new Date(base.getFullYear(),base.getMonth(),base.getDate()+1)];
+  if(/\btoday\b/i.test(line))return[new Date(base)];
+  return out;
+}
+function fmt(d){return d?WDN[d.getDay()]+', '+d.getDate()+' '+MONTHS[d.getMonth()].replace(/^./,function(c){return c.toUpperCase()})+' '+d.getFullYear():''}
+
+/* ---- build rows ---- */
+function parse(text){
+  var custom=document.getElementById('hosp').value.split(',').map(function(s){return s.trim()}).filter(Boolean);
+  var msgs=splitChat(text),out=[];
+  msgs.forEach(function(m){
+    var ctxH='',ctxD=[],ctxT='';
+    m.text.split('\n').forEach(function(line){
+      line=line.trim();if(!line)return;
+      var docs=findDoctors(line),h=findHospital(line,custom),dts=findDates(line,m.date),t=findTime(line);
+      if(!docs.length){if(h)ctxH=h;if(dts.length)ctxD=dts;if(t)ctxT=t;return}
+      var hh=h||ctxH,tt=t||ctxT,dd=dts.length?dts:ctxD;
+      if(!dts.length&&!ctxD.length)dd=[null];
+      docs.forEach(function(d){dd.forEach(function(dt){
+        out.push({doctor:d,hospital:hh,date:dt,time:tt,sender:m.sender,msg:line,posted:m.date,sort:dt?dt.getTime():9e15})
+      })})
+    });
+  });
+  return {rows:out,total:msgs.length};
+}
+
+/* ---- render ---- */
+function uniq(k){var s={};allRows.forEach(function(r){if(r[k])s[r[k]]=1});return Object.keys(s).sort()}
+function fillSel(id,label,vals){var el=document.getElementById(id),cur=el.value;el.innerHTML='<option value="">'+label+'</option>'+vals.map(function(v){return'<option>'+esc(v)+'</option>'}).join('');if(vals.indexOf(cur)>-1)el.value=cur}
+function view(){
+  var q=document.getElementById('q').value.toLowerCase(),fd=document.getElementById('fdoc').value,fh=document.getElementById('fhos').value;
+  rows=allRows.filter(function(r){
+    return(!fd||r.doctor===fd)&&(!fh||r.hospital===fh)&&(!q||(r.doctor+' '+r.hospital+' '+r.msg+' '+r.sender).toLowerCase().indexOf(q)>-1)
+  });
+  rows.sort(function(a,b){
+    var x=a[sortKey],y=b[sortKey];
+    if(x===y)return a.doctor<b.doctor?-1:1;
+    return(x<y?-1:1)*sortDir
+  });
+  var tb=document.getElementById('rows');
+  if(!rows.length){tb.innerHTML='<tr><td colspan="6" class="empty">No rows match.</td></tr>'}
+  else tb.innerHTML=rows.map(function(r){
+    return'<tr><td class="date">'+(r.date?esc(fmt(r.date)):'<span class="none" title="No date in the message">not stated</span>')+'</td>'
+     +'<td class="time">'+(esc(r.time)||'<span class="none">-</span>')+'</td>'
+     +'<td class="doc">'+esc(r.doctor)+'</td>'
+     +'<td>'+(r.hospital?'<span class="pill">'+esc(r.hospital)+'</span>':'<span class="none">not stated</span>')+'</td>'
+     +'<td>'+esc(r.sender)+'</td><td class="msg">'+esc(r.msg)+'</td></tr>'
+  }).join('');
+  document.getElementById('count').textContent=rows.length+' of '+allRows.length+' rows';
+}
+function load(text,name,isExample){
+  var p=parse(text);allRows=p.rows;example=isExample;
+  document.getElementById('fname').textContent=name+' ('+p.total+' messages read)';
+  fillSel('fdoc','All doctors',uniq('doctor'));fillSel('fhos','All hospitals',uniq('hospital'));
+  document.getElementById('result').hidden=false;
+  var b=document.getElementById('banner');
+  if(isExample){b.hidden=false;b.textContent='This is made-up example data. Upload your own chat to see your schedule.'}
+  else if(!allRows.length){b.hidden=false;b.textContent='No doctor names found. The parser looks for "Dr" or "Doctor" followed by a name. Check that this is the right file.'}
+  else b.hidden=true;
+  view();
+}
+var last=null;
+function readFile(f){
+  if(!f)return;var r=new FileReader();
+  r.onload=function(){last={t:String(r.result),n:f.name};load(last.t,f.name,false)};
+  r.readAsText(f);
+}
+document.getElementById('file').addEventListener('change',function(e){readFile(e.target.files[0])});
+var drop=document.getElementById('drop');
+['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
+['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
+drop.addEventListener('drop',function(e){readFile(e.dataTransfer.files[0])});
+document.getElementById('reparse').addEventListener('click',function(){if(last)load(last.t,last.n,false);else document.getElementById('sample').click()});
+['q','fdoc','fhos'].forEach(function(id){document.getElementById(id).addEventListener('input',view)});
+document.querySelectorAll('th').forEach(function(th){th.addEventListener('click',function(){
+  var k=th.getAttribute('data-k');sortDir=(sortKey===k)?-sortDir:1;sortKey=k;view()})});
+document.getElementById('copy').addEventListener('click',function(){
+  var tsv=['Date\tTime\tDoctor\tHospital\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):'',r.time,r.doctor,r.hospital,r.sender].join('\t')})).join('\n');
+  var btn=this;
+  function ok(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy table'},1500)}
+  function fb(){var t=document.createElement('textarea');t.value=tsv;document.body.appendChild(t);t.select();try{document.execCommand('copy');ok()}catch(e){}t.remove()}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(tsv).then(ok,fb);else fb();
+});
+
+var SAMPLE=[
+'14/12/2026, 09:02 - Reception: Messages and calls are end-to-end encrypted.',
+'14/12/2026, 09:10 - Anita (Admin): Dr Mehta will visit Apollo Hospital on Wednesday 10am-1pm',
+'14/12/2026, 09:14 - Anita (Admin): Dr. Rao - Fortis Clinic - 18/12 - 4:30 PM',
+'14/12/2026, 11:40 - Suresh: Apollo Hospital:',
+'Dr Iyer Thursday 11am',
+'Dr Khan Saturday 2pm',
+'15/12/2026, 08:05 - Anita (Admin): Dr Sharma going to Lilavati tomorrow at 5 pm'
+].join('\n');
+document.getElementById('sample').addEventListener('click',function(){
+  document.getElementById('hosp').value='Lilavati';last=null;load(SAMPLE,'Example chat',true)
+});
+load(SAMPLE.replace(/^/,''),'Example chat',true);
+document.getElementById('hosp').value='Lilavati';load(SAMPLE,'Example chat',true);
+})();
+</script>
+
+</body></html>

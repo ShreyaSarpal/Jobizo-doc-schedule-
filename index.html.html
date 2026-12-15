@@ -83,10 +83,10 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
   </header>
 
   <div class="drop" id="drop">
-    <div><strong id="fname">Drop the chat .txt file here</strong><span class="h">WhatsApp: open chat, More, Export chat, Without media.</span></div>
+    <div><strong id="fname">Drop the chat .txt or .zip file here</strong><span class="h">WhatsApp: open chat, More, Export chat. Android or iPhone, with or without media.</span></div>
     <div class="btns">
       <label class="btn primary" for="file">Choose file</label>
-      <input type="file" id="file" accept=".txt,text/plain">
+      <input type="file" id="file" accept=".txt,.zip,text/plain,application/zip">
       <button type="button" id="sample">Try an example</button>
     </div>
   </div>
@@ -201,11 +201,13 @@ function isHospWord(c,custom){if(SINGLE.test(c))return true;var l=c.toLowerCase(
 
 /* ---- split chat ---- */
 function splitChat(text){
-  var re=/^\[?(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s+(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s?([APap][Mm])?\]?\s*(?:-\s*)?(.*)$/;
-  var msgs=[],cur=null,lines=text.replace(/[\u200e\u200f\u202f\u00a0]/g,' ').split(/\r?\n/);
+  var re=/^\s*\[?(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4}),?\s+(?:at\s+)?(\d{1,2})[:.](\d{2})(?:[:.]\d{2})?\s*([AaPp]\.?\s?[Mm]\.?)?\s*\]?\s*(?:[-\u2013]\s*)?(.*)$/;
+  var msgs=[],cur=null,lines=String(text).replace(/^\ufeff/,'').replace(/[\u200b\u200e\u200f\u202a-\u202e\ufeff]/g,'').replace(/[\u202f\u00a0\u2007]/g,' ').split(/\r\n|\r|\n|\u2028/);
   lines.forEach(function(l){
+    l=l.replace(/<attached:\s*\d*-?([^>]*)>/i,'$1').replace(/\s*\u2022\s*\d+\s*pages?\s*$/i,'');
     var m=re.exec(l);
-    if(m){var h=+m[4],ap=m[6]&&m[6].toLowerCase();if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0;
+    if(m&&m[7].trim()==='')m=null;
+    if(m){var h=+m[4],ap=m[6]&&m[6].replace(/[.\s]/g,'').toLowerCase();if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0;
       cur={n1:+m[1],n2:+m[2],y:+m[3],hm:h*60+(+m[5]),lines:[m[7]]};msgs.push(cur)}
     else if(cur){cur.lines.push(l)}
   });
@@ -513,7 +515,7 @@ function parse(text,o){
     L.forEach(function(raw,idx){
       var line=cleanLine(raw);
       if(line&&!/\bdr\b/i.test(line)&&/^(?:will|ill|is\s+ready|can)\b/i.test(line)&&docCard&&docCard.sender===m.sender&&m.ts-docCard.ts<=15*60000){line='Dr '+docCard.name+' '+line;docCard=null}
-      if(!line||(/omitted|deleted/i.test(line)&&line.length<45))return;
+      if(!line||(/omitted|deleted|you deleted|attached:|missed (voice|video) call|^null$/i.test(line)&&line.length<60))return;
       if(/\.vcf\b/i.test(line)){handleCard(line,m);return}
       if(idx===0&&(/\broa?ster\b/i.test(line)||/^\s*\*[^*]{2,40}\*\s*$/.test(raw.replace(/<This message was edited>/,'')))&&!/\d{6}/.test(line.replace(/[\s\-]/g,''))){
         var hd=findDates(line.replace(/\b(tonigh|tonight|today|tomorrow)\b/ig,' '),m.rb),sh=shiftOf(line);
@@ -669,14 +671,39 @@ function parse(text,o){
     if(r.status==='Offered'){r.status='Scheduled';addNote(r,'Not confirmed')}
     else if(!r.firm&&/Scheduled|Updated|Replacement/.test(r.status))addNote(r,r.byAgency?'Not confirmed':'Not confirmed by Jobizo');
   });
-  var seen={},out=[];
+  var out=[],RANK={Reached:9,'Left early':8,Late:7,'On the way':6,Replacement:5,Updated:4,Scheduled:3,Backup:2,Offered:1};
+  function startOf(t){var m=/(\d{1,2})(?::(\d{2}))?\s?(AM|PM)?/.exec(t||'');if(!m)return null;var h=+m[1]%12;if(m[3]==='PM')h+=12;return h*60+(+m[2]||0)}
+  function sameSlot(a,b){
+    if(a.key!==b.key)return false;
+    if(!(a.date?same(a.date,b.date):(!b.date&&a.label===b.label)))return false;
+    if(a.shift&&b.shift&&a.shift!==b.shift)return false;
+    var x0=startOf(a.time),y0=startOf(b.time);
+    if((a.shift||'')!==(b.shift||''))return!!(a.time&&b.time&&x0!=null&&y0!=null&&Math.abs(x0-y0)<=30);
+    if(!a.time||!b.time||a.time===b.time)return true;
+    if(/24 hrs/.test(a.time)||/24 hrs/.test(b.time))return true;
+    var x=startOf(a.time),y=startOf(b.time);return x!=null&&y!=null&&Math.abs(x-y)<=90;
+  }
   list.forEach(function(r){
     r.base=r.cl.name;r.phone=r.phone||r.cl.phone;r.key=r.role+'|'+r.cl.id;
-    r.person=display(r);r.when=[r.shift,r.time&&r.time!==r.shift?r.time:''].filter(Boolean).join(' \u00b7 ');
-    r.sort=r.date?r.date.getTime()+({Day:1,Evening:2,Night:3}[r.shift]||0)*1000:(r.label?8e15:9e15);
+    r.person=display(r);
     delete r.cl;
-    var k=[r.key,r.date?r.date.getTime():r.label,r.when,r.status].join('|');
-    if(!seen[k]){seen[k]=1;out.push(r)}
+    var dup=null;for(var i=0;i<out.length;i++){if(sameSlot(out[i],r)){dup=out[i];break}}
+    if(!dup){out.push(r);return}
+    /* merge r into dup: keep the newest decision, but a confirmed arrival always wins */
+    var newer=r.statusTs>dup.statusTs?r:dup,older=newer===r?dup:r;
+    var st=(RANK[dup.status]===9||RANK[r.status]===9)?'Reached':newer.status;
+    if(/Cancelled|Declined|No response/.test(newer.status)&&older.status==='Reached')st='Reached';
+    dup.status=st;dup.statusTs=Math.max(dup.statusTs,r.statusTs);
+    if(r.time&&(!dup.time||(r.ts>dup.ts&&/\d/.test(r.time))))dup.time=r.time;
+    ['unit','phone','hospital','shift'].forEach(function(k){if(!dup[k]&&r[k])dup[k]=r[k]});
+    r.notes.forEach(function(n){if(dup.notes.indexOf(n)<0)dup.notes.push(n)});
+    dup.firm=dup.firm||r.firm;
+  });
+  out.forEach(function(r){
+    if(r.firm||!/Scheduled|Updated|Replacement/.test(r.status))r.notes=r.notes.filter(function(n){return!/^Not confirmed/.test(n)});
+    if(r.status==='Reached')r.notes=r.notes.filter(function(n){return n!=='Hospital had said not needed'});
+    r.when=[r.shift,r.time&&r.time!==r.shift?r.time:''].filter(Boolean).join(' \u00b7 ');
+    r.sort=r.date?r.date.getTime()+({Day:1,Evening:2,Night:3}[r.shift]||0)*1000:(r.label?8e15:9e15);
   });
   normHospitals(out);
   return{rows:out,total:msgs.length};
@@ -752,11 +779,47 @@ function load(text,name,isExample){
   else b.hidden=true;
   summary();view();
 }
+function decodeText(u8){
+  var enc='utf-8',start=0;
+  if(u8[0]===0xEF&&u8[1]===0xBB&&u8[2]===0xBF)start=3;
+  else if(u8[0]===0xFF&&u8[1]===0xFE){enc='utf-16le';start=2}
+  else if(u8[0]===0xFE&&u8[1]===0xFF){enc='utf-16be';start=2}
+  else{var z0=0,z1=0,n=Math.min(u8.length,2000);for(var i=0;i<n;i++){if(!u8[i]){if(i%2)z1++;else z0++}}if(z1>n/8)enc='utf-16le';else if(z0>n/8)enc='utf-16be'}
+  var t=new TextDecoder(enc).decode(u8.subarray(start));
+  if(enc==='utf-8'&&(t.match(/\ufffd/g)||[]).length>t.length/200){try{t=new TextDecoder('windows-1252').decode(u8)}catch(e){}}
+  return t;
+}
+function unzipChat(u8){
+  var dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength),e=-1;
+  for(var i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}
+  if(e<0)return Promise.reject(new Error('This zip file could not be read.'));
+  var n=dv.getUint16(e+10,true),off=dv.getUint32(e+16,true),best=null;
+  for(var k=0;k<n;k++){
+    if(dv.getUint32(off,true)!==0x02014b50)break;
+    var meth=dv.getUint16(off+10,true),csz=dv.getUint32(off+20,true),nl=dv.getUint16(off+28,true),xl=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true),lho=dv.getUint32(off+42,true);
+    var name=new TextDecoder().decode(u8.subarray(off+46,off+46+nl));
+    if(/\.txt$/i.test(name)&&!/__MACOSX/.test(name)){var score=/_chat\.txt$|whatsapp/i.test(name)?2:1;if(!best||score>best.score)best={name:name,meth:meth,csz:csz,lho:lho,score:score}}
+    off+=46+nl+xl+cl;
+  }
+  if(!best)return Promise.reject(new Error('No chat .txt file inside this zip.'));
+  var ds=best.lho+30+dv.getUint16(best.lho+26,true)+dv.getUint16(best.lho+28,true),data=u8.subarray(ds,ds+best.csz);
+  if(best.meth===0)return Promise.resolve(data);
+  if(best.meth!==8||typeof DecompressionStream==='undefined')return Promise.reject(new Error('This browser cannot open this zip. Unzip it and upload the .txt file.'));
+  return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer().then(function(b){return new Uint8Array(b)});
+}
+function showError(msg){var b=document.getElementById('banner');document.getElementById('result').hidden=false;b.hidden=false;b.textContent=msg}
 function readFile(f){
   if(!f)return;var r=new FileReader();
-  r.onload=function(){last={t:String(r.result),n:f.name};load(last.t,f.name,false)};
-  r.readAsText(f);
+  r.onload=function(){
+    var u8=new Uint8Array(r.result),isZip=u8[0]===0x50&&u8[1]===0x4B;
+    (isZip?unzipChat(u8):Promise.resolve(u8)).then(function(b){
+      var t=decodeText(b),name=f.name.replace(/\.zip$/i,'.txt');last={t:t,n:name};load(t,name,false);
+    }).catch(function(err){showError(err.message||'This file could not be read.')});
+  };
+  r.onerror=function(){showError('This file could not be read.')};
+  r.readAsArrayBuffer(f);
 }
+window.__decode=decodeText;window.__unzip=unzipChat;
 document.getElementById('file').addEventListener('change',function(e){readFile(e.target.files[0])});
 var drop=document.getElementById('drop');
 ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});

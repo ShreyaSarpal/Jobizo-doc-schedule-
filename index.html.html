@@ -233,7 +233,7 @@ function trimName(str,custom){
   var w=str.trim().split(/\s+/),keep=[],spec='';
   for(var i=0;i<w.length&&keep.length<3;i++){
     var c=w[i].replace(/[.'\u2019]+$/,'').replace(/['\u2019]s$/,'');
-    if(!c||isStop(c)||(i>0&&isHospWord(c,custom)))break;
+    if(!c||isStop(c)||(i>0&&isHospWord(c,custom))||/^(back\w*|cancel\w*|reach\w*|arriv\w*|left|stuck|late|not|has|had|was|wont|won't|unable|refus\w*|deni\w*|declin\w*|absent|sick|ill|busy|urgent|family|emergency|due)$/i.test(c))break;
     var sp=specOf(c);if(sp){spec=sp;break}
     keep.push(c);
   }
@@ -436,7 +436,7 @@ function parse(text,o){
     else{[m.date,day(m.date,-1),day(m.date,1)].some(function(d){pick=c.filter(function(r){return same(r.date,d)&&r.ts<=m.ts});return pick.length});
       if(pick.length>1)pick=[pick.reduce(function(a,b){return b.ts>a.ts?b:a})]}
     if(!pick.length){
-      if(/Cancelled|No response/.test(status))lastCancel={rows:[],name:(isDoc?'Dr. ':'')+cap(String(name).toLowerCase()),why:status,ts:m.ts};
+      if(isDoc&&/Cancelled|No response/.test(status)){lastCancel={rows:[],name:(isDoc?'Dr. ':'')+cap(String(name).toLowerCase()),why:status,ts:m.ts};pendRepl={rows:[],name:lastCancel.name,why:status,ts:m.ts,mts:m.ts,auto:true}}
       if(isDoc&&status==='Reached')pick=[newRow({role:'Doctor',base:cap(name.toLowerCase()),date:(dates&&dates[0])||m.date,status:status,m:m,msg:line,hospital:o.defH})];
       return pick;
     }
@@ -448,7 +448,7 @@ function parse(text,o){
       r.status=status;r.statusTs=m.ts;r.statusAg=ag;addNote(r,note);
       if(status==='Reached')r.firm=true;
     });
-    if(/Cancelled|No response/.test(status))lastCancel={rows:pick,ts:m.ts};
+    if(/Cancelled|No response/.test(status)){lastCancel={rows:pick,ts:m.ts};var open=pick.filter(function(r){return!r.removed});if(open.length)pendRepl={rows:open,ts:m.ts,auto:true,mts:m.ts,why:status}}
     return pick;
   }
   function replaceRows(olds,nr,m,named){
@@ -468,8 +468,22 @@ function parse(text,o){
     var olds=list.filter(function(r){return!r.removed&&(rp.isDoc?r.role==='Doctor':r.role!=='Doctor')&&sameName(r.base,rp.name)&&(!nr.date||same(r.date,nr.date))});
     replaceRows(olds,nr,m,(rp.isDoc?'Dr. ':'')+cap(rp.name.toLowerCase()));pendRepl=null;
   }
+  function slotStart(t){var x=/(\d{1,2})(?::(\d{2}))?\s?(AM|PM)?/.exec(t||'');if(!x)return null;var h=+x[1]%12;if(x[3]==='PM')h+=12;return h*60+(+x[2]||0)}
   function usePending(nr,m){
-    if(!pendRepl||m.ts-pendRepl.ts>6*3600000||(pendRepl.mts&&pendRepl.mts!==m.ts)){pendRepl=null;return}
+    if(!pendRepl)return;
+    var sameMsg=pendRepl.mts===m.ts;
+    if(m.ts-pendRepl.ts>(pendRepl.auto?18:6)*3600000){pendRepl=null;return}
+    if(!sameMsg&&pendRepl.mts&&!pendRepl.auto){pendRepl=null;return}
+    if(!sameMsg&&nr.ts<pendRepl.ts)return; /* a booking made before the backout is not its replacement */
+    if(!sameMsg&&pendRepl.auto){
+      /* a later booking only replaces the same slot: a new doctor booking (not one made earlier), same date, start within 2 hours */
+      if(!pendRepl.rows.length||nr.role!=='Doctor'||nr.ts<pendRepl.ts)return;
+      var fits=pendRepl.rows.some(function(r){
+        if(!r.date||!nr.date||!same(r.date,nr.date)||(r.role==='Doctor')!==(nr.role==='Doctor'))return false;
+        var a=slotStart(r.time),b=slotStart(nr.time);return a==null||b==null||Math.abs(a-b)<=120||/24 hrs/.test(r.time+nr.time);
+      });
+      if(!fits)return;
+    }
     if(pendRepl.rows.some(function(r){return r===nr||sameName(r.base,nr.base)}))return;
     if(!pendRepl.rows.length&&pendRepl.name){if(!sameName(pendRepl.name.replace(/^Dr\. /,''),nr.base)){addNote(nr,'In place of '+pendRepl.name+(pendRepl.why==='Cancelled'?' (backed out)':' (no response)'));if(nr.status==='Scheduled'||nr.status==='Updated')nr.status='Replacement';pendRepl=null}return}
     if(replaceRows(pendRepl.rows,nr,m,''))pendRepl=null;
@@ -504,7 +518,7 @@ function parse(text,o){
     var ctx={h:'',d:[],r:'',t:'',u:''},mc={contacts:[],repl:null,hdr:null};
     var carry=carries[m.sender];if(carry&&m.ts-carry.ts<=30*60000&&m.ts>=carry.ts)ctx={h:carry.h,d:carry.d.slice(),r:carry.r,t:carry.t,u:carry.u};
     if(lastOffer&&m.sender!==lastOffer.sender&&(!Object.keys(askers).length||askers[m.sender])&&m.ts-lastOffer.ts<=3*3600000&&m.text.length<60&&/^\s*(?:hi+[\s,!]*)?(ok(ay)?|yes|done|noted|sure|confirm(ed)?|go with her|you can align|both confirmed|\ud83d\udc4d)/i.test(m.text)&&!/\b(no|not|don'?t|wait|backup)\b/i.test(m.text)){
-      lastOffer.rows.forEach(function(r){if(r.status==='Offered'||r.status==='Backup'){r.status='Scheduled';r.statusTs=m.ts;r.firm=true;addNote(r,'Confirmed by hospital')}});lastOffer=null;
+      lastOffer.rows.forEach(function(r){if(r.status==='Offered'||r.status==='Backup'){r.status=r.notes.some(function(n){return/^In place of/.test(n)})?'Replacement':'Scheduled';r.statusTs=m.ts;r.firm=true;addNote(r,'Confirmed by hospital')}});lastOffer=null;
     }
     var L=m.text.split('\n'),c0=cleanLine(L[0]||'');
     if(L.length>1&&/^dr\b/i.test(c0)&&!L.slice(1).some(function(x){x=cleanLine(x);return/\bdr\b/i.test(x)||/\.vcf\b/i.test(x)||(CONTACT.test(x)&&!/^\+?\d/.test(x))})){

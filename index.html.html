@@ -4,77 +4,79 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Doctor visit schedule</title>
-<meta name="claude:search" content="Upload an exported WhatsApp chat text file and get a table of which doctors and nurses are visiting which hospital and when. Reads names, specialties, dates, weekdays, times, hospitals and cancellations in the browser; filter, sort and copy the table. Also called chat to roster or duty schedule extractor.">
+<meta name="claude:search" content="Upload an exported WhatsApp chat text file and get a table of which doctors, nurses and locum staff are on duty, where and when. Reads names, units, dates, shifts, times, rates and rosters in the browser, and tracks who reached, backed out, was replaced or did not respond; filter, sort and copy the table. Also called chat to roster, locum duty tracker or shift schedule extractor.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
-/* Layout: one working column. Drop zone, settings, summary line, filter bar, wide table that scrolls inside its own box. */
 :root{
   --bg:#f5f7f8; --surface:#ffffff; --fg:#14232b; --muted:#5d6f78; --line:#dbe3e7;
-  --accent:#0b6e75; --accent-fg:#ffffff; --accent-soft:#dff1f2; --warn:#9a5b00; --warn-soft:#fbf0dc;
+  --accent:#0b6e75; --accent-fg:#ffffff; --accent-soft:#dff1f2; --warn:#9a5b00; --warn-soft:#fbf0dc; --ok:#1d6b37; --ok-soft:#e1f3e6;
   --font:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0f1a1f; --surface:#16252c; --fg:#e4edf0; --muted:#8ea2ab; --line:#27393f;
-  --accent:#4cc2c9; --accent-fg:#06262a; --accent-soft:#183a3f; --warn:#f0b75a; --warn-soft:#3a2d14; color-scheme:dark}}
+  --accent:#4cc2c9; --accent-fg:#06262a; --accent-soft:#183a3f; --warn:#f0b75a; --warn-soft:#3a2d14; --ok:#7fd69a; --ok-soft:#173523; color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#0f1a1f; --surface:#16252c; --fg:#e4edf0; --muted:#8ea2ab; --line:#27393f;
-  --accent:#4cc2c9; --accent-fg:#06262a; --accent-soft:#183a3f; --warn:#f0b75a; --warn-soft:#3a2d14; color-scheme:dark}
+  --accent:#4cc2c9; --accent-fg:#06262a; --accent-soft:#183a3f; --warn:#f0b75a; --warn-soft:#3a2d14; --ok:#7fd69a; --ok-soft:#173523; color-scheme:dark}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);margin:0;
   padding-block:28px 56px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px;min-width:0}
+.wrap{max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:20px;min-width:0}
 h1{font-size:1.6rem;line-height:1.2;margin:0;font-weight:600;text-wrap:balance}
-.sub{color:var(--muted);margin:4px 0 0;max-width:64ch}
+.sub{color:var(--muted);margin:4px 0 0;max-width:70ch}
 .drop{background:var(--surface);border:1.5px dashed var(--line);border-radius:10px;padding:22px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}
 .drop.over{border-color:var(--accent);background:var(--accent-soft)}
 .drop strong{display:block;font-weight:600}
 .drop span.h{color:var(--muted);font-size:.9rem}
 .btns{display:flex;gap:10px;flex-wrap:wrap}
-button,.btn{font:inherit;font-weight:500;border-radius:7px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer}
-button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button,.btn{font:inherit;font-weight:500;border-radius:7px;padding:8px 14px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;min-height:40px}
+button.primary,.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);display:inline-flex;align-items:center}
 button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,label.btn:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 16px}
 summary{cursor:pointer;font-weight:500}
-details .body{padding-top:10px;display:flex;flex-direction:column;gap:6px}
-input[type=text],input[type=search],select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
+details .body{padding-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+details .body label{display:flex;flex-direction:column;gap:5px}
+input[type=text],input[type=search],select{font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
 .note{color:var(--muted);font-size:.88rem;margin:0}
 .banner{background:var(--warn-soft);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:.9rem;margin-bottom:12px}
 .sum{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0 0 14px;color:var(--muted);font-size:.92rem}
 .sum b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
 .bar input[type=search]{flex:1 1 200px}
-.bar select{flex:0 1 170px}
+.bar select{flex:0 1 160px}
 .checks{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin-bottom:14px;font-size:.92rem}
-.checks label{display:flex;gap:7px;align-items:center;cursor:pointer}
+.checks label{display:flex;gap:7px;align-items:center;cursor:pointer;min-height:32px}
 .count{color:var(--muted);font-size:.9rem;margin-left:auto}
 .tbox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px}
-table{border-collapse:collapse;width:100%;min-width:900px}
-th{text-align:left;font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;white-space:nowrap}
+table{border-collapse:collapse;width:100%;min-width:1180px}
+th{text-align:left;font-size:.78rem;color:var(--muted);font-weight:600;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;white-space:nowrap}
 td{padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
 tr:last-child td{border-bottom:0}
-td.date,td.time{font-family:var(--mono);font-size:.88rem;white-space:nowrap}
+td.date,td.time{font-family:var(--mono);font-size:.86rem;white-space:nowrap}
 td.who strong{font-weight:600;display:block}
-td.who small{color:var(--muted);font-size:.8rem}
+td.who small,td.st small{color:var(--muted);font-size:.8rem;display:block}
 td.msg{color:var(--muted);font-size:.85rem;max-width:300px}
-tr.cx td:not(.msg){text-decoration:line-through;opacity:.6}
-tr.cx td.st{text-decoration:none;opacity:1}
+tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
 .none{color:var(--warn)}
 .pill{display:inline-block;background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:1px 9px;font-size:.85rem}
-.st span{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.82rem;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
+.unit{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 7px;font-size:.84rem;white-space:nowrap}
+.st span{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.82rem;background:var(--bg);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .st span.c{background:var(--warn-soft);color:var(--warn);border-color:transparent}
 .st span.u{background:var(--accent-soft);color:var(--accent);border-color:transparent}
+.st span.k{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.st small{margin-top:4px;max-width:220px}
 .empty{padding:28px;text-align:center;color:var(--muted)}
 @media (max-width:520px){.count{margin-left:0;width:100%}}
 </style>
 </head>
 <body>
 
-
 <div class="wrap">
   <header>
     <h1>Doctor visit schedule</h1>
-    <p class="sub">Upload an exported WhatsApp chat (.txt). The page finds doctors, nurses and other staff, with their hospital, date and time, and lists them in a table. Your file is read in your browser and goes nowhere else.</p>
+    <p class="sub">Upload an exported WhatsApp chat (.txt). The page finds doctors, nurses and locum staff, with their unit, date, shift and time, and follows the chat to see who reached, backed out, was replaced or didn't respond. Your file is read in your browser and goes nowhere else.</p>
   </header>
 
   <div class="drop" id="drop">
@@ -87,11 +89,15 @@ tr.cx td.st{text-decoration:none;opacity:1}
   </div>
 
   <details>
-    <summary>Help it find your hospitals (optional)</summary>
+    <summary>Settings for this chat (optional)</summary>
     <div class="body">
-      <label for="hosp" class="note">Over 40 well-known hospital names are built in, and anything ending in Hospital, Clinic, Nursing Home, Medical College and similar is found automatically. Add your own short names here, separated by commas.</label>
-      <input type="text" id="hosp" placeholder="e.g. Sunrise, City Care, St Johns">
-      <button type="button" id="reparse" style="align-self:flex-start">Apply</button>
+      <label class="note">Hospital for this chat, used when a message names none. Filled in from the chat's name.
+        <input type="text" id="defh" placeholder="e.g. City Care Hospital"></label>
+      <label class="note">Names in rosters with no title (no Dr or Nurse) are
+        <select id="untl"><option>Nurse</option><option>Staff</option></select></label>
+      <label class="note">Other hospital short names, separated by commas. 40+ well-known names are built in.
+        <input type="text" id="hosp" placeholder="e.g. Sunrise, St Johns"></label>
+      <div><button type="button" id="reparse">Apply</button></div>
     </div>
   </details>
 
@@ -99,9 +105,11 @@ tr.cx td.st{text-decoration:none;opacity:1}
     <div id="banner" class="banner" hidden></div>
     <p class="sum" id="sum"></p>
     <div class="bar">
-      <input type="search" id="q" placeholder="Search name, hospital, text" aria-label="Search">
+      <input type="search" id="q" placeholder="Search name, unit, phone, text" aria-label="Search">
       <select id="frole" aria-label="Filter by role"><option value="">All roles</option><option>Doctor</option><option>Nurse</option><option>Staff</option></select>
       <select id="fdoc" aria-label="Filter by person"></select>
+      <select id="funit" aria-label="Filter by unit"></select>
+      <select id="fst" aria-label="Filter by status"></select>
       <select id="fhos" aria-label="Filter by hospital"></select>
       <button type="button" id="copy">Copy table</button>
       <span class="count" id="count"></span>
@@ -109,12 +117,12 @@ tr.cx td.st{text-decoration:none;opacity:1}
     <div class="checks">
       <label><input type="checkbox" id="upc"> Upcoming only</label>
       <label><input type="checkbox" id="hidec"> Hide cancelled</label>
-      <label><input type="checkbox" id="comp"> Only rows with date and hospital</label>
+      <label><input type="checkbox" id="comp"> Only rows with a date</label>
     </div>
     <div class="tbox">
       <table>
         <thead><tr>
-          <th data-k="sort">Date</th><th data-k="time">Time</th><th data-k="person">Name</th><th data-k="hospital">Hospital</th><th data-k="status">Status</th><th data-k="sender">Posted by</th><th data-k="msg">Original message</th>
+          <th data-k="sort">Date</th><th data-k="when">Shift / time</th><th data-k="person">Name</th><th data-k="phone">Phone</th><th data-k="unit">Unit</th><th data-k="hospital">Hospital</th><th data-k="status">Status</th><th data-k="sender">Posted by</th><th data-k="msg">Original message</th>
         </tr></thead>
         <tbody id="rows"></tbody>
       </table>
@@ -128,25 +136,54 @@ var MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','d
 var WD=['sun','mon','tue','wed','thu','fri','sat'];
 var WDN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 var MDY=false;
-var STOP=/^(is|are|was|will|shall|be|at|in|on|to|from|and|or|the|a|an|visit|visiting|visits|going|goes|coming|come|available|timing|timings|time|today|tomorrow|opd|has|have|for|with|of|by|duty|shift|round|rounds|camp|per|as|per|every|each|daily|next|this|week|morning|afternoon|evening|night|noon|am|pm|sir|madam|mam|ji|hospital|hospitals|hosp|clinic|monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|not|no|cancelled|canceled|cancel|leave|absent|please|pls|plz|kal|aaj|parso|also|plus|check|confirm|confirmed|ok|okay|visit|dr|doctor|nurse|sister|new|old)$/i;
-var BRANDS=['Apollo','Fortis','Manipal','Medanta','Narayana','Lilavati','Kokilaben','Hinduja','Jaslok','Nanavati','Wockhardt','Breach Candy','AIIMS','PGIMER','NIMHANS','JIPMER','Safdarjung','Sankara Nethralaya','Kauvery','MIOT','Gleneagles','Ramaiah','Sparsh','Artemis','Jaypee','Yashoda','Sakra','Cloudnine','Amrita','Tata Memorial','Ruby Hall','Sahyadri','Columbia Asia','Sir Ganga Ram','KEM','KIMS','Medicover','Billroth','Vasan'];
+var STOPSET={};
+('is are was were will shall be been at in on to from and or the a an visit visiting visits going goes coming come came available timing timings time today tomorrow tonight opd has have had for with of by duty shift shifts round rounds camp per as every each daily next this week morning afternoon evening night noon day am pm sir madam mam maam ma ji hospital hospitals hosp clinic monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun jan feb mar apr jun jul aug sep sept oct nov dec january february march april june july august september october november december not no cancelled canceled cancel leave absent please pls plz kal aaj parso also plus check confirm confirmed ok okay dr doctor nurse sister new old '
+ +'reached reach reaching backed backout back out stuck late aligned doing did done do does cover covers covering continue continues join rest all only both staff locum locam locums sr rmo icu ltp ktp picu nicu ccu bmt ward wards er ot pedia peds paeds radio surgery surgeon gyn gyne sx place replacement he she they we i it who what status update any need needed required require discussed mean still except one everyone his her him them their its my our your you sharing share register attendance marking responding till until onwards due emergency traffic yes noted hi dear regards more two three four five then there here that these those so but if get got arrange arranged arranging send sent call called can could would should might must note saying said kindly told tell asked team us me general')
+ .split(' ').forEach(function(w){STOPSET[w]=1});
+function isStop(w){return !!STOPSET[String(w).toLowerCase().replace(/['\u2019]s$/,'').replace(/[^a-z]/g,'')]}
+var BRANDS=['Apollo','Fortis','Manipal','Medanta','Narayana','Lilavati','Kokilaben','Hinduja','Jaslok','Nanavati','Wockhardt','Breach Candy','AIIMS','PGIMER','NIMHANS','JIPMER','Safdarjung','Sankara Nethralaya','Kauvery','MIOT','Gleneagles','Ramaiah','Sparsh','Artemis','Jaypee','Yashoda','Sakra','Cloudnine','Amrita','Tata Memorial','Ruby Hall','Sahyadri','Columbia Asia','Sir Ganga Ram','KEM','KIMS','Medicover','Billroth','Vasan','Marengo Asia','Paras','CK Birla','Sarvodaya'];
 var SINGLE=new RegExp('^(?:'+BRANDS.filter(function(b){return b.indexOf(' ')<0}).join('|')+')$');
 var BRAND_RE=new RegExp('\\b(?:'+BRANDS.slice().sort(function(a,b){return b.length-a.length}).join('|')+')\\b(?:\\s+(?:Hospitals?|Hosp|Clinic|Medical\\s+Cent(?:er|re)))?');
 var KW=/\b(hospitals?|hosp|clinics?|nursing home|medical college|medical cent(?:er|re)|health ?care|health cent(?:er|re)|phc|chc|polyclinic|dispensary|diagnostics|institute|medicity|trauma cent(?:er|re)|mediclinic)\b/i;
-var SPECS=[[/^cardi/i,'Cardiology'],[/^neurosurg/i,'Neurosurgery'],[/^neuro/i,'Neurology'],[/^ortho/i,'Orthopaedics'],[/^p(?:a)?ediatr/i,'Paediatrics'],[/^gyn/i,'Gynaecology'],[/^derma/i,'Dermatology'],[/^oncol/i,'Oncology'],[/^urol/i,'Urology'],[/^nephr/i,'Nephrology'],[/^psych/i,'Psychiatry'],[/^radiol/i,'Radiology'],[/^an(?:a)?esth/i,'Anaesthesia'],[/^ophthal/i,'Ophthalmology'],[/^gastro/i,'Gastroenterology'],[/^endocrin/i,'Endocrinology'],[/^pulmon/i,'Pulmonology'],[/^dent/i,'Dental'],[/^physician$/i,'General medicine'],[/^surg/i,'Surgery'],[/^ent$/,'ENT']];
-var SPEC_RE=/\b(cardiolog\w*|cardiac|neurosurg\w*|neurolog\w*|neuro|ortho\w*|p(?:a)?ediatr\w*|gyn(?:ae|e)?col\w*|gynae|derma\w*|oncolog\w*|urolog\w*|nephrolog\w*|psychiatr\w*|radiolog\w*|an(?:a)?esth\w*|ophthalm\w*|gastro\w*|endocrin\w*|pulmon\w*|dentist|dental|physician|surgeon|surgery|ENT)\b/i;
-var CANCEL=/\b(cancel+ed|cancel|not coming|not available|unavailable|on leave|absent|no opd|not visiting|not attending|won'?t (?:be )?(?:coming|available|visit\w*)|holiday|leave)\b/i;
+/* units: d = doctor specialty, s = staff area, b = both */
+var UNITS=[
+ ['LTP ICU',/\b[lk]tp\s*icu\b/i,'b'],['PICU',/\bpicu\b/i,'b'],['NICU',/\bnicu\b/i,'b'],['CCU',/\bccu\b/i,'b'],['ICU',/\bicu\b/i,'b'],['BMT',/\bbmt\b/i,'b'],
+ ['LTP',/\b[lk]tp\b/i,'s'],['OT',/\b(?:OT|Ot|scrub\w*)\b/,'s'],['Ward',/\bwards?\b/i,'s'],['ER',/\b(?:ER|Er)\b/,'s'],['OPD',/\bopd\b/i,'b'],['Clinic',/\bclinic\b/i,'b'],
+ ['Neurosurgery',/\bneurosurg\w*/i,'d'],['Radiology',/\bradio\w*/i,'d'],['Paediatrics',/\b(?:pedia\w*|peds|paeds?|p(?:a)?ediatr\w*)\b/i,'d'],['Gynaecology',/\bgyn\w*/i,'d'],
+ ['Surgery',/\b(?:surg\w*|sx)\b/i,'d'],['Anaesthesia',/\ban(?:a)?esth\w*/i,'d'],['Neurology',/\bneuro\w*/i,'d'],['Cardiology',/\bcardi\w*/i,'d'],['Orthopaedics',/\bortho\w*/i,'d'],
+ ['Dermatology',/\bderma\w*/i,'d'],['Oncology',/\boncol\w*/i,'d'],['Urology',/\burolog\w*/i,'d'],['Nephrology',/\bnephr\w*/i,'d'],['Psychiatry',/\bpsychiat\w*/i,'d'],
+ ['Ophthalmology',/\bophthal\w*/i,'d'],['Gastroenterology',/\bgastro\w*/i,'d'],['Endocrinology',/\bendocrin\w*/i,'d'],['Pulmonology',/\bpulmon\w*/i,'d'],['Dental',/\bdent(?:ist|al)\b/i,'d'],
+ ['General medicine',/\bphysician\b/i,'d'],['ENT',/\bENT\b/,'d'],['RMO',/\brmo\b/i,'d']];
+var DOC_UNITS=/^(Neurosurgery|Radiology|Paediatrics|Gynaecology|Surgery|Anaesthesia|Neurology|Cardiology|Orthopaedics|Dermatology|Oncology|Urology|Nephrology|Psychiatry|Ophthalmology|Gastroenterology|Endocrinology|Pulmonology|Dental|General medicine|ENT|RMO|LTP ICU)$/;
 var UPDATE=/\b(resched\w*|postponed|preponed|shifted|changed|instead|updated)\b/i;
+var ASSIGN=/\b(will\s+(?:also\s+)?(?:do|cover|visit|be\s+(?:doing|on|visiting|covering|available|there)|continue|come|join|take|attend)|(?:is|are)\s+(?:also\s+)?(?:doing|visiting|covering|aligned|on\s+duty|available|coming)|aligned|visiting|visits|on\s+duty|going\s+to)\b/i;
+var ST_RE=/\b(not\s+(?:responding|reachable|reached|reporting|picking(?:\s+(?:up|call))?)|no\s+response|didn'?t\s+(?:come|reach|turn\s+up)|back\s?out|backed(?:\s+out)?|backing\s+out|not\s+coming|not\s+available|unavailable|on\s+leave|cancel+ed|won'?t\s+(?:be\s+)?(?:coming|available)|reached|reaching|arrived|came|come\s+for|on\s+the\s+way|will\s+reach|reach\s+by|stuck|running\s+late|be\s+(?:\w+\s+){0,3}late)\b/gi;
+var PRON=/\b(he|she|they)\b/i;
 var allRows=[],rows=[],sortKey='sort',sortDir=1,last=null;
 
-function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
-function cap(s){return s.replace(/(^|[\s.\-])([a-z])/g,function(_,a,b){return a+b.toUpperCase()})}
-function specOf(w){if(/^ENT$/.test(w))return'ENT';for(var i=0;i<SPECS.length;i++)if(i<SPECS.length-1&&SPECS[i][0].test(w))return SPECS[i][1];return''}
-function isHospWord(c,custom){
-  if(SINGLE.test(c))return true;
-  var l=c.toLowerCase();
-  return custom.some(function(x){return x.toLowerCase().split(/\s+/)[0]===l});
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function cap(s){return String(s).replace(/(^|[\s.\-])([a-z])/g,function(_,a,b){return a+b.toUpperCase()})}
+function digits(p){return String(p||'').replace(/\D/g,'').slice(-10)}
+function day(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+(n||0))}
+function same(a,b){return !!(a&&b&&a.getTime()===b.getTime())}
+function lev(a,b){if(a===b)return 0;var m=a.length,n=b.length,p=[],i,j;if(!m)return n;if(!n)return m;for(j=0;j<=n;j++)p[j]=j;for(i=1;i<=m;i++){var prev=p[0];p[0]=i;for(j=1;j<=n;j++){var t=p[j];p[j]=Math.min(p[j]+1,p[j-1]+1,prev+(a.charAt(i-1)===b.charAt(j-1)?0:1));prev=t}}return p[n]}
+function toks(n){return String(n).toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean)}
+function tokClose(a,b){if(a.charAt(0)!==b.charAt(0))return false;if(a.length===1||b.length===1)return true;var l=Math.min(a.length,b.length);return lev(a,b)<=(l>=6?2:l>=4?1:0)}
+function sameName(x,y){
+  var a=toks(x),b=toks(y);if(!a.length||!b.length||!tokClose(a[0],b[0]))return false;
+  if(a.length>1&&b.length>1){var al=a[a.length-1],bl=b[b.length-1];if(!tokClose(al,bl)&&b.indexOf(al)<0&&a.indexOf(bl)<0)return false}
+  return true;
 }
+function specOf(w){for(var i=0;i<UNITS.length;i++){var u=UNITS[i];if(u[2]==='d'&&u[0]!=='RMO'){var m=u[1].exec(w);if(m&&m[0].length===w.length)return u[0]}}return''}
+function findUnit(s,kind){
+  var found=[],t=' '+s+' ';
+  UNITS.forEach(function(u){var re=new RegExp(u[1].source,u[1].flags.replace('g','')+'g');t=t.replace(re,function(all,off){
+    if(kind==='d'?u[2]!=='s':u[2]!=='d')found.push([off,u[0]]);return new Array(all.length+1).join(' ')})});
+  found.sort(function(a,b){return a[0]-b[0]});
+  var out=[];found.forEach(function(f){if(out.indexOf(f[1])<0)out.push(f[1])});
+  return out.slice(0,2).join(' \u00b7 ');
+}
+function isHospWord(c,custom){if(SINGLE.test(c))return true;var l=c.toLowerCase();return custom.some(function(x){return x.toLowerCase().split(/\s+/)[0]===l})}
 
 /* ---- split chat ---- */
 function splitChat(text){
@@ -163,25 +200,30 @@ function splitChat(text){
   MDY=md>0&&dm===0;
   msgs.forEach(function(x){
     var d=MDY?x.n2:x.n1,mo=MDY?x.n1:x.n2,y=x.y<100?2000+x.y:x.y;
-    x.date=new Date(y,mo-1,d);x.ts=x.date.getTime()+x.hm*60000;
+    x.date=new Date(y,mo-1,d);x.ts=x.date.getTime()+x.hm*60000;x.hour=Math.floor(x.hm/60);
+    x.rb=x.hour<4?day(x.date,-1):x.date;
     var full=x.lines.join('\n'),s=/^([^:\n]{1,60}?):\s([\s\S]*)$/.exec(full);
     if(s){x.sender=s[1].trim();x.text=s[2]}else{x.sender='';x.text=''}
   });
   return msgs.filter(function(x){return x.sender&&x.text});
 }
+function cleanLine(l){
+  return l.replace(/<This message was edited>/gi,'').replace(/@\u2068[^\u2069]*\u2069/g,' ').replace(/@\+?\d[\d\s]{8,}\d/g,' ')
+    .replace(/[\u2066-\u2069\u202a-\u202e]/g,'').replace(/\*/g,' ').replace(/^\s*(?:\d+[.)]|[-\u2022])\s+/,'').replace(/\s+/g,' ').trim();
+}
 
-/* ---- people ---- */
+/* ---- titled people ---- */
 function trimName(str,custom){
   var w=str.trim().split(/\s+/),keep=[],spec='';
-  for(var i=0;i<w.length;i++){
+  for(var i=0;i<w.length&&keep.length<3;i++){
     var c=w[i].replace(/[.'\u2019]+$/,'').replace(/['\u2019]s$/,'');
-    if(!c||STOP.test(c)||isHospWord(c,custom))break;
+    if(!c||isStop(c)||isHospWord(c,custom))break;
     var sp=specOf(c);if(sp){spec=sp;break}
     keep.push(c);
   }
-  return{name:cap(keep.join(' ')),spec:spec,n:keep.length};
+  return{name:cap(keep.join(' ').toLowerCase()),spec:spec,n:keep.length};
 }
-var P_DOC=/\b(?:Dr|DR|dr|Doctor|doctor|DOCTOR|Prof)\b\.?\s*([A-Za-z][A-Za-z.'\u2019]*(?:\s+[A-Z][A-Za-z.'\u2019]*){0,2})/g;
+var P_DOC=/\b(?:Dr|DR|dr|Doctor|doctor|DOCTOR|Prof)\b\.?\s*([A-Za-z][A-Za-z.'\u2019]*(?:\s+[A-Za-z][A-Za-z.'\u2019]*){0,3})/g;
 var P_NUR=/\b(?:(?:Staff|Head|Charge|staff|head)\s+)?(?:Nurse|nurse|NURSE|Sister|Matron)\s+([A-Z][A-Za-z.'\u2019]*(?:\s+[A-Z][A-Za-z.'\u2019]*){0,2})/g;
 var P_NUR2=/\b([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s*[-\u2013,(]\s*(?:[Ss]taff\s+)?[Nn]urse\b(?!\s+[A-Z])/g;
 var P_STF=/\b(Technician|Pharmacist|Physiotherapist|Physio|Therapist|Paramedic|Technologist)\s+([A-Z][A-Za-z.'\u2019]*(?:\s+[A-Z][A-Za-z.'\u2019]*){0,2})/g;
@@ -199,15 +241,22 @@ function extractPeople(line,custom){
       }
     }
   }
-  run(P_DOC,'Doctor',1);
-  run(P_NUR,'Nurse',1);
-  run(P_NUR2,'Nurse',1);
-  run(P_STF,'Staff',2,1);
+  run(P_DOC,'Doctor',1);run(P_NUR,'Nurse',1);run(P_NUR2,'Nurse',1);run(P_STF,'Staff',2,1);
   var seen={},out=[];
   found.forEach(function(p){var k=p.role+p.base.toLowerCase();if(!seen[k]){seen[k]=1;out.push(p)}});
   return{people:out,clean:masked};
 }
-function display(r){return r.role==='Doctor'?'Dr. '+r.base:r.role==='Nurse'?'Nurse '+r.base:(r.title||'Staff')+' '+r.base}
+function namesIn(str){
+  var out=[];
+  str.split(/\s*(?:,|&|\band\b|\bor\b)\s*/i).forEach(function(part){
+    var w=part.split(/\s+/).map(function(x){return x.replace(/[^A-Za-z.'\u2019]/g,'').replace(/^\.+|\.+$/g,'')}).filter(Boolean);
+    while(w.length&&isStop(w[0]))w.shift();
+    while(w.length&&isStop(w[w.length-1]))w.pop();
+    if(!w.length||w.length>3||w.some(isStop)||w.some(function(x){return x.replace(/\./g,'').length<2}))return;
+    out.push(cap(w.join(' ').toLowerCase()));
+  });
+  return out;
+}
 
 /* ---- hospital ---- */
 function findHospital(line,custom){
@@ -218,50 +267,54 @@ function findHospital(line,custom){
   }
   if((m=KW.exec(line))){
     var before=line.slice(0,m.index).split(/\s+/).filter(Boolean),w=[];
-    for(i=before.length-1;i>=0&&w.length<4;i--){
-      var t=before[i];
-      if(!/^[A-Za-z][\w&.'\u2019\-]*$/.test(t)||STOP.test(t))break;
-      w.unshift(t);
-    }
+    for(i=before.length-1;i>=0&&w.length<4;i--){var t=before[i];if(!/^[A-Za-z][\w&.'\u2019\-]*$/.test(t)||isStop(t))break;w.unshift(t)}
     var kwd=m[0].toLowerCase()==='hosp'?'Hospital':m[0];
     if(w.length)return cap(w.join(' '))+' '+cap(kwd);
   }
   if((m=BRAND_RE.exec(line)))return m[0].replace(/\bHosp\b/,'Hospital');
   var at=/(?:\bat\b|@)\s*([A-Z][\w&.'\u2019\-]*(?:\s+[A-Z][\w&.'\u2019\-]*){0,3})/.exec(line);
-  if(at){var w2=at[1].split(/\s+/);while(w2.length&&STOP.test(w2[w2.length-1]))w2.pop();if(w2.length&&!STOP.test(w2[0]))return w2.join(' ')}
+  if(at){var w2=at[1].split(/\s+/);while(w2.length&&isStop(w2[w2.length-1]))w2.pop();if(w2.length&&!isStop(w2[0]))return w2.join(' ')}
   return'';
 }
 function hKey(h){return h.toLowerCase().replace(/\b(hospitals?|hosp)\b/g,'').replace(/[^a-z0-9]+/g,' ').trim()}
 
 /* ---- dates and times ---- */
-function findDates(line,base){
-  var out=[],y=base.getFullYear(),s=line,recur='';
-  var mn='(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*';
-  function mk(yy,mo,d,hasY){var dt=new Date(yy,mo,d);if(!hasY&&dt<new Date(base.getFullYear(),base.getMonth(),base.getDate()-200))dt=new Date(yy+1,mo,d);return dt}
-  s=s.replace(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|\u2013|to|till|until)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+'+mn+'\\b(?:,?\\s+(\\d{4}))?','gi'),function(_,a,b,mon,yr){
-    var mo=MONTHS.indexOf(mon.toLowerCase());
-    for(var d=+a;d<=Math.min(+b,+a+30);d++)out.push(mk(yr?+yr:y,mo,d,!!yr));return' ';
+function findDates(line,rb){
+  var out=[],s=' '+line.replace(/(\d)\.\s+(?=[A-Za-z]{3})/g,'$1 ')+' ',y=rb.getFullYear(),months=[];
+  var mn='(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+  function mk(yy,mo,d,hasY){if(d<1||d>31||mo<0)return null;var dt=new Date(yy,mo,d);if(!hasY&&dt<new Date(y,rb.getMonth(),rb.getDate()-200))dt=new Date(yy+1,mo,d);return dt}
+  function push(d){if(d)out.push(d)}
+  function mi(mon){return MONTHS.indexOf(mon.slice(0,3).toLowerCase())}
+  s=s.replace(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s*(?:-|\u2013|to|till|until)\\s*(\\d{1,2})(?:st|nd|rd|th)?\\s+'+mn+'(?:,?\\s+(\\d{4}))?','gi'),function(_,a,b,mon,yr){
+    var mo=mi(mon);months.push(mo);for(var d=+a;d<=Math.min(+b,+a+30);d++)push(mk(yr?+yr:y,mo,d,!!yr));return' ';
   });
-  s=s.replace(/\b(\d{1,2})([\/\-])(\d{1,2})(?:\2(\d{2,4}))?\b(?!\s?(?:am|pm))/gi,function(all,a,sep,b,yr){
-    if(sep==='-'&&!yr)return all;
+  s=s.replace(/\b(\d{1,2})([\/.\-])(\d{1,2})(?:\2(\d{2,4}))?\b(?!\s?(?:am|pm|:\d))/gi,function(all,a,sep,b,yr){
+    if(sep!=='/'&&!yr)return all;
     var d=+a,mo=+b;if(MDY&&mo<=31&&d<=12){var t=d;d=mo;mo=t}
     if(mo>12&&d<=12){var t2=d;d=mo;mo=t2}
     if(mo<1||mo>12||d<1||d>31)return all;
-    var yy=yr?(+yr<100?2000+ +yr:+yr):y;out.push(mk(yy,mo-1,d,!!yr));return' ';
+    var yy=yr?(+yr<100?2000+ +yr:+yr):y;push(mk(yy,mo-1,d,!!yr));months.push(mo-1);return' ';
   });
-  s=s.replace(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?'+mn+'\\b(?:,?\\s+(\\d{4}))?','gi'),function(_,d,mon,yr){
-    out.push(mk(yr?+yr:y,MONTHS.indexOf(mon.toLowerCase()),+d,!!yr));return' ';
+  s=s.replace(new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?'+mn+'(?:,?\\s+(\\d{4}))?','gi'),function(_,d,mon,yr){
+    var mo=mi(mon);months.push(mo);push(mk(yr?+yr:y,mo,+d,!!yr));return' ';
   });
   s=s.replace(new RegExp('\\b'+mn+'\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?:,?\\s+(\\d{4}))?','gi'),function(_,mon,d,yr){
-    out.push(mk(yr?+yr:y,MONTHS.indexOf(mon.toLowerCase()),+d,!!yr));return' ';
+    var mo=mi(mon);months.push(mo);push(mk(yr?+yr:y,mo,+d,!!yr));return' ';
   });
-  if(out.length===2&&/\b(to|till|until)\b/i.test(line)){
+  s=s.replace(/(^|[\s,])(on|for|from|till|until|and|&|to)\s*(\d{1,2})(st|nd|rd|th)\b(?!\s*(?:hr|hour|floor))/gi,function(all,sp,pre,d){
+    var mo=months.length?months[months.length-1]:rb.getMonth(),dt=new Date(y,mo,+d);
+    if(!months.length&&+d<rb.getDate()-10)dt=new Date(y,mo+1,+d);push(dt);return sp+pre+' ';
+  });
+  var nExp=out.length,rel=/\b(day after tomorrow|parso|tomorrow'?s?|tmrw|kal|tonight'?s?|today'?s?|aaj)\b/gi,r;
+  while((r=rel.exec(s))){var w=r[1].toLowerCase(),add=/day after|parso/.test(w)?2:/tomorrow|tmrw|kal/.test(w)?1:0;push(day(rb,add))}
+  s=s.replace(rel,' ');
+  var seen={};out=out.filter(function(d){var k=d.getTime();if(seen[k])return false;seen[k]=1;return true}).sort(function(a,b){return a-b});
+  if(out.length===2&&(/\b(till|until|onwards|upto|up to)\b/i.test(line)||/\d(?:st|nd|rd|th)?\s+(?:[a-z]+\s+)?to\s+\d{1,2}(?:st|nd|rd|th)/i.test(line))){
     var a=out[0],b=out[1],n=Math.round((b-a)/864e5);
-    if(n>0&&n<=14){out=[];for(var i=0;i<=n;i++)out.push(new Date(a.getFullYear(),a.getMonth(),a.getDate()+i))}
+    if(n>0&&n<=31){out=[];for(var i=0;i<=n;i++)out.push(day(a,i))}
   }
-  if(out.length)return{dates:out,recur:'',rest:s};
-  var wdRe=/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)(s?)\b/gi,m,names=[];
-  var everyRe=/\b(every|each|all|daily|everyday)\b/i;
+  if(out.length)return{dates:out,recur:'',rest:s,explicit:nExp};
+  var wdRe=/\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)(s?)\b/gi,m;
   var isRecur=/\b(every|each|all)\s+(?:\w+\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tue|wed|thu|fri|sat|sun)/i.test(s)||/\b(mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)\b/i.test(s);
   if(/\b(daily|every\s?day)\b/i.test(s))return{dates:[],recur:'Every day',rest:s};
   var wds=[];
@@ -269,52 +322,256 @@ function findDates(line,base){
     var wd=WD.indexOf(m[1].slice(0,3).toLowerCase());
     if(wds.indexOf(wd)<0)wds.push(wd);
     if(isRecur||m[2])continue;
-    var diff=(wd-base.getDay()+7)%7,pre=s.slice(Math.max(0,m.index-6),m.index);
-    if(/next\s*$/i.test(pre)){diff=wd>base.getDay()?diff+7:(diff||7)}
-    out.push(new Date(base.getFullYear(),base.getMonth(),base.getDate()+diff));
+    var diff=(wd-rb.getDay()+7)%7,pre=s.slice(Math.max(0,m.index-6),m.index);
+    if(/next\s*$/i.test(pre)){diff=wd>rb.getDay()?diff+7:(diff||7)}
+    out.push(day(rb,diff));
   }
   if(wds.length){
     s=s.replace(wdRe,' ');
-    if(isRecur||/s\b/i.test((line.match(/\b(?:mon|tues|wednes|thurs|fri|satur|sun)days\b/i)||[''])[0]))
-      return{dates:[],recur:'Every '+wds.map(function(d){return WDN[d]}).join('/'),rest:s};
-    return{dates:out,recur:'',rest:s};
+    if(isRecur)return{dates:[],recur:'Every '+wds.map(function(d){return WDN[d]}).join('/'),rest:s};
+    return{dates:out,recur:'',rest:s,explicit:out.length};
   }
-  var rel=/\b(day after tomorrow|parso|tomorrow|tmrw|tom|kal|today|aaj)\b/i.exec(s);
-  if(rel){var w=rel[1].toLowerCase(),add=/day after|parso/.test(w)?2:/tomorrow|tmrw|tom|kal/.test(w)?1:0;
-    return{dates:[new Date(base.getFullYear(),base.getMonth(),base.getDate()+add)],recur:'',rest:s.replace(rel[0],' ')}}
   return{dates:[],recur:'',rest:s};
 }
 function findTime(s){
-  var m=/\b(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm)?\s?(?:-|to|\u2013)\s?\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm))\b/i.exec(s)
-    ||/\b(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm))\b/i.exec(s)
-    ||/\b((?:[01]?\d|2[0-3]):[0-5]\d(?:\s?(?:-|to|\u2013)\s?(?:[01]?\d|2[0-3]):[0-5]\d)?)\b/.exec(s)
-    ||/\b((?:[01]?\d|2[0-4])\s?-\s?(?:[01]?\d|2[0-4]))\b(?!\s?[\/\-]\d)/.exec(s);
-  if(m)return m[1].replace(/\s+/g,' ').toUpperCase().replace(/(\d)(AM|PM)/g,'$1 $2').replace(/ ?(-|TO|\u2013) ?/,'-').replace(/\./g,':');
-  var w=/\b(morning|afternoon|evening|night|noon)\b/i.exec(s);
-  return w?cap(w[1].toLowerCase()):'';
+  var full=/\b24\s*h\w*|\b24\s*hours?\b/i.test(s);s=s.replace(/\b24\s*h\w*|\b24\s*hours?\b/gi,' ');
+  function nt(x){return x.replace(/\s+/g,'').toUpperCase().replace(/\./g,':').replace(/(\d)(AM|PM)/,'$1 $2')}
+  var range='',single='',clock=false,m;
+  if((m=/\b(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm)?)\s?(?:-|to|\u2013|till)\s?(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm))\b/i.exec(s))||(m=/\b((?:[01]?\d|2[0-3]):[0-5]\d)\s?(?:-|to|\u2013)\s?((?:[01]?\d|2[0-3]):[0-5]\d)\b/.exec(s))){range=nt(m[1])+'-'+nt(m[2]);clock=true}
+  else if((m=/\b(\d{1,2}(?:[:.]\d{2})?\s?(?:am|pm))\b/i.exec(s))||(m=/\b((?:[01]?\d|2[0-3]):[0-5]\d)\b/.exec(s))){
+    var pre=s.slice(Math.max(0,m.index-6),m.index).toLowerCase();
+    single=(/from\s*$/.test(pre)?'From ':/by\s*$/.test(pre)?'By ':'')+nt(m[1]);clock=true}
+  var text=range?(full?range+' (24 hrs)':range):single?single:full?'24 hrs':'';
+  if(!text){var w=/\b(morning|afternoon|evening|night|noon)\b/i.exec(s);text=w?cap(w[1].toLowerCase()):''}
+  return{text:text,clock:clock||full,range:range,full:full};
 }
 function fmt(d){return d?WDN[d.getDay()]+', '+d.getDate()+' '+MONTHS[d.getMonth()].replace(/^./,function(c){return c.toUpperCase()})+' '+d.getFullYear():''}
+function shiftOf(t){return/\b(tonight|tonigh|night)\b/i.test(t)?'Night':/\bevening\b/i.test(t)?'Evening':/\b(day|morning)\b/i.test(t)?'Day':''}
+function statusOf(k){
+  k=k.toLowerCase();
+  if(/^not\s+(resp|reachable|reached|report|pick)|^no\s+resp|^didn/.test(k))return'No response';
+  if(/back|not coming|not avail|unavail|leave|cancel|won/.test(k))return'Cancelled';
+  if(/reached|arrived|came|come for/.test(k))return'Reached';
+  if(/reaching|on the way|will reach|reach by/.test(k))return'On the way';
+  return'Late';
+}
 
 /* ---- build rows ---- */
-function compat(t,u){
-  if(u.length<t.length)return false;
-  for(var i=1;i<=t.length;i++){
-    var a=t[t.length-i].replace(/\./g,'').toLowerCase(),b=u[u.length-i].replace(/\./g,'').toLowerCase();
-    if(a===b)continue;
-    if(a.length===1&&b.charAt(0)===a)continue;
-    return false;
+function opts(){
+  return{custom:document.getElementById('hosp').value.split(',').map(function(s){return s.trim()}).filter(Boolean),
+    defH:document.getElementById('defh').value.trim(),untitled:document.getElementById('untl').value||'Nurse'};
+}
+function parse(text,o){
+  o=o||opts();var custom=o.custom;
+  var msgs=splitChat(text),list=[],seq=0,carries={},lastS=null,card=null,docPhones=[];
+  function addNote(r,n){if(n&&r.notes.indexOf(n)<0)r.notes.push(n)}
+  function newRow(x){
+    var r={id:++seq,role:x.role,untitled:!!x.untitled,title:x.title||'',base:x.base,phone:x.phone||'',unit:x.unit||'',hospital:x.hospital||'',
+      date:x.date||null,label:x.label||'',time:x.time||'',shift:x.shift||'',status:x.status||'Scheduled',statusTs:x.m.ts,notes:[],sender:x.m.sender,msg:x.msg,ts:x.m.ts};
+    (x.notes||[]).forEach(function(n){addNote(r,n)});list.push(r);return r;
   }
-  return true;
-}
-function normNames(list){
-  var full={};
-  list.forEach(function(r){var t=r.base.split(' ');if(t.length>1&&t[0].replace(/\./g,'').length>1){var k=r.role+'|'+t[t.length-1].toLowerCase();full[k]=full[k]||{};full[k][r.base]=(full[k][r.base]||0)+1}});
-  list.forEach(function(r){
-    var t=r.base.split(' '),c=full[r.role+'|'+t[t.length-1].toLowerCase()];if(!c)return;
-    var cands=Object.keys(c).filter(function(n){return n!==r.base&&compat(t,n.split(' '))&&(n.split(' ').length>t.length||t[0].replace(/\./g,'').length===1)});
-    if(cands.length>=1){cands.sort(function(a,b){return c[b]-c[a]||b.length-a.length});r.base=cands[0]}
+  function upsert(x){
+    var hit=null,doc=x.role==='Doctor';
+    for(var i=list.length-1;i>=0;i--){var r=list[i];
+      if(doc!==(r.role==='Doctor')||!sameName(r.base,x.base))continue;
+      if(x.phone&&r.phone&&digits(x.phone)!==digits(r.phone))continue;
+      if(!(x.date?same(r.date,x.date):(!r.date&&r.label===x.label)))continue;
+      if(x.strict?(x.shift||'')!==(r.shift||''):(x.shift&&r.shift&&x.shift!==r.shift))continue;
+      if(doc&&x.unit&&r.unit&&x.unit!==r.unit&&!(r.unit.indexOf(x.unit)>-1||x.unit.indexOf(r.unit)>-1))continue;
+      hit=r;break}
+    if(!hit){var nr=newRow(x);if(x.assumed)addNote(nr,'Date not in message; message date used');return nr}
+    if(toks(x.base).length>toks(hit.base).length)hit.base=x.base;
+    ['phone','unit','shift','hospital'].forEach(function(k){if(x[k]&&!hit[k])hit[k]=x[k]});
+    if(x.time&&x.time!==hit.time){if(doc&&hit.time&&x.m.ts-hit.ts>60000){addNote(hit,'Was '+hit.time);if(hit.status==='Scheduled')hit.status='Updated'}hit.time=x.time}
+    if(x.status==='Replacement'&&hit.status==='Scheduled')hit.status='Replacement';
+    if((hit.status==='Cancelled'||hit.status==='No response')&&x.m.ts>hit.statusTs&&x.status!=='Cancelled'){addNote(hit,'Back on after '+(hit.status==='Cancelled'?'backing out':'no response'));hit.status='Scheduled';hit.statusTs=x.m.ts}
+    (x.notes||[]).forEach(function(n){addNote(hit,n)});
+    return hit;
+  }
+  function applyEvent(isDoc,name,dates,status,note,m,line){
+    var c=list.filter(function(r){return(isDoc?r.role==='Doctor':r.role!=='Doctor')&&r.date&&sameName(r.base,name)}),pick=[];
+    if(dates&&dates.length)pick=c.filter(function(r){return dates.some(function(d){return same(d,r.date)})});
+    else{[m.date,day(m.date,-1),day(m.date,1)].some(function(d){pick=c.filter(function(r){return same(r.date,d)&&r.ts<=m.ts});return pick.length});
+      if(pick.length>1)pick=[pick.reduce(function(a,b){return b.ts>a.ts?b:a})]}
+    if(!pick.length){
+      if(isDoc&&(status==='Reached'||status==='Cancelled'))pick=[newRow({role:'Doctor',base:cap(name.toLowerCase()),date:(dates&&dates[0])||m.date,status:status,m:m,msg:line,hospital:o.defH})];
+      return pick;
+    }
+    pick.forEach(function(r){
+      if(status==='On the way'&&r.date>m.date){addNote(r,note);return}
+      r.status=status;r.statusTs=m.ts;addNote(r,note);
+    });
+    return pick;
+  }
+  function setLast(rs,m){if(rs&&rs.length)lastS={rows:rs,ts:m.ts}}
+  function lastFresh(m){return lastS&&m.ts-lastS.ts<=60*60000?lastS.rows:null}
+  function evNote(st,tm){return st==='Reached'&&tm.clock?'At '+tm.text.replace(/^By |^From /,''):st==='On the way'&&tm.clock?'Expected '+tm.text.replace(/^By |^From /,''):st==='Late'?'Running late':''}
+  function follow(rs,t,dd,tm,unit,m,repl){
+    rs.forEach(function(r){
+      if(dd.dates.length)r.date=dd.dates[0];
+      var sh=shiftOf(t);if(sh){r.shift=sh;if(sh==='Night'&&!dd.dates.length)r.date=m.rb}
+      if(tm.clock)r.time=tm.text;
+      if(unit&&!r.unit)r.unit=unit;
+      var nd=/\bfor\s+(\d+|two|three|four|five|six|seven|ten)\s+days\b/i.exec(t);if(nd)addNote(r,'For '+nd[1]+' days'+(/onwards/i.test(t)?' from this date':''));
+      if((r.status==='Cancelled'||r.status==='No response')&&m.ts>r.statusTs){addNote(r,'Back on after '+(r.status==='Cancelled'?'backing out':'no response'));r.status='Scheduled';r.statusTs=m.ts}
+      if(repl){r.status='Replacement';addNote(r,'In place of '+cap(repl.name.toLowerCase()));applyEvent(repl.isDoc,repl.name,r.date?[r.date]:null,'Cancelled','Replaced by '+r.base,m,t)}
+    });
+  }
+  function handleCard(line,m){
+    var nm=line.replace(/\s*\(file attached\)\s*$/i,'').replace(/\.vcf$/i,'').trim();
+    if(/^(dr|de)\b|contacts?$/i.test(nm)||!/\b(nurse|nurae|ot|scrub|staff|gnm|anm)\b/i.test(nm)){card=null;return}
+    var w=nm.split(/\s+/),keep=[],unit='';
+    for(var i=0;i<w.length;i++){if(/^(ot|scrub|nurse|nurae|nurses|staff|gnm|anm|icu|ward|ltp|bmt|er|new|old|delhi|gurgaon|noida|faridabad)$/i.test(w[i])){if(/^(ot|scrub)$/i.test(w[i]))unit='OT';break}keep.push(w[i])}
+    card=keep.length?{name:cap(keep.join(' ').toLowerCase()),unit:unit,ts:m.ts,sender:m.sender}:null;
+  }
+  var CONTACT=/^([A-Za-z][A-Za-z.']*(?:\s+[A-Za-z][A-Za-z.']*){0,3})\s*[-\u2013:]\s*(\+?\d[\d\s\-]{8,}\d)\s*[a-z]?\s*(?:\(([^)]*)\))?\s*(.*)$/;
+  var DRCONTACT=/^(?:Dr|De)\b\.?\s*([A-Za-z][A-Za-z .]*?)\s*[-:]?\s*(\+?\d[\d\s\-]{8,}\d)\s*$/i;
+  var NAMED=/^(.{2,48}?)\s+(?:will\s+(?:also\s+)?(?:cover|do|continue|join)|(?:is|are)\s+(?:also\s+)?doing|(?:also\s+)?doing)\b/i;
+
+  msgs.forEach(function(m){
+    var ctx={h:'',d:[],r:'',t:'',u:''},mc={contacts:[],repl:null,hdr:null};
+    var carry=carries[m.sender];if(carry&&m.ts-carry.ts<=30*60000&&m.ts>=carry.ts)ctx={h:carry.h,d:carry.d.slice(),r:carry.r,t:carry.t,u:carry.u};
+    m.text.split('\n').forEach(function(raw,idx){
+      var line=cleanLine(raw);
+      if(!line||(/omitted|deleted/i.test(line)&&line.length<45))return;
+      if(/\.vcf\b/i.test(line)){handleCard(line,m);return}
+      if(idx===0&&(/\broa?ster\b/i.test(line)||/^\s*\*[^*]{2,40}\*\s*$/.test(raw.replace(/<This message was edited>/,'')))&&!/\d{6}/.test(line.replace(/[\s\-]/g,''))){
+        var hd=findDates(line.replace(/\b(tonigh|tonight|today|tomorrow)\b/ig,' '),m.rb),sh=shiftOf(line);
+        mc.hdr={shift:sh,unit:findUnit(line,'s'),date:hd.dates[0]||(sh==='Night'?m.rb:(m.hour>=15?day(m.date,1):m.date))};
+        if(/\btomorrow\b/i.test(line)&&!hd.dates.length)mc.hdr.date=day(m.rb,1);
+        return;
+      }
+      var c=CONTACT.exec(line);
+      if(c&&!/^(dr|de|doctor)\b/i.test(c[1])){
+        var dg=c[2].replace(/\D/g,'').length,nm=namesIn(c[1]);
+        if(dg>=10&&dg<=12&&nm.length===1){
+          var par=(c[3]||'')+' '+(c[4]||''),tm0=findTime(par);
+          var r0=upsert({role:o.untitled,untitled:true,base:nm[0],phone:c[2].replace(/\s+/g,' ').trim(),unit:findUnit(par,'s')||(mc.hdr&&mc.hdr.unit)||'',time:tm0.text,
+            date:mc.hdr?mc.hdr.date:m.date,shift:mc.hdr?mc.hdr.shift:(m.hour<12?'Day':''),m:m,msg:line,hospital:o.defH,strict:true});
+          if(mc.repl){follow([r0],'',{dates:[]},{text:''},'',m,mc.repl);mc.repl=null}
+          mc.contacts.push(r0);setLast(mc.contacts,m);return;
+        }
+      }
+      var dc=DRCONTACT.exec(line);if(dc){docPhones.push({name:dc[1],phone:dc[2].replace(/\s+/g,' ').trim()});return}
+      var lineDates=findDates(line.replace(/\+?\d[\d\s\-]{8,}\d/g,' '),m.rb).dates;
+      line.split(/(?<!\b(?:Dr|DR|dr|Mr|Ms|Mrs|Prof|Mohd|De|St|Tab|No|Sr))[.!?]+\s+(?=\S)/).forEach(function(s){sentence(s,line,lineDates)});
+    });
+    function sentence(s,line,lineDates){
+      var notes=[],t=s,question=/\?\s*$/.test(s);
+      var rm=/(?:@|\bat\s+)?\s*(?:rs\.?\s*|\u20b9\s*)?(\d{3,5})\s*\/\s*-?\s*(?:hr|hrs|hour|h)\b/i.exec(t);
+      if(rm){notes.push('\u20b9'+rm[1]+'/hr');t=t.replace(rm[0],' ')}
+      t=t.replace(/\+?\d[\d\s\-]{8,}\d/g,' ');
+      var repl=null,rp=/\bin\s+(?:place|replacement)\s+(?:of\s+)?((?:dr\.?\s*)?[A-Za-z]+(?:\s+[A-Z][a-z]+)?)/i.exec(t);
+      if(rp){repl={isDoc:/^dr/i.test(rp[1]),name:rp[1].replace(/^dr\.?\s*/i,'')};t=t.replace(rp[0],' ');mc.repl=repl}
+      var pp=extractPeople(t,custom),dd=findDates(pp.clean,m.rb),tm=findTime(dd.rest),h=findHospital(pp.clean,custom);
+      var assign=ASSIGN.test(t)&&!question;
+      ST_RE.lastIndex=0;var stm=ST_RE.exec(pp.clean);
+      if(pp.people.length){
+        pp.people.forEach(function(p){
+          var isDoc=p.role==='Doctor',unit=p.spec||findUnit(h?pp.clean.replace(h,' '):pp.clean,isDoc?'d':'s');
+          if(stm&&!assign){var st=statusOf(stm[1]);setLast(applyEvent(isDoc,p.base,dd.dates.length?dd.dates:lineDates,st,evNote(st,tm),m,line),m);return}
+          if(question||(!assign&&!dd.explicit&&!dd.recur&&!tm.clock))return;
+          var dates=dd.dates,recur=dd.recur,extra=[],assumed=false;
+          if(!dates.length&&!recur){
+            if(ctx.d.length||ctx.r){dates=ctx.d;recur=ctx.r}
+            else if(assign){dates=[m.date];assumed=true}
+          }
+          var time=tm.text||ctx.t,targets=dates.length?dates:[null];
+          var made=targets.map(function(dt,i){
+            var tt=time;if(targets.length===2&&tm.range&&tm.full)tt=i===0?tm.range:'24 hrs';
+            return upsert({role:p.role,title:p.title,base:p.base,unit:unit||ctx.u,hospital:h||ctx.h||o.defH,date:dt,label:dt?'':recur,time:tt,shift:'',
+              status:repl?'Replacement':(UPDATE.test(t)?'Updated':'Scheduled'),m:m,msg:line,assumed:assumed,
+              notes:notes.concat(repl?['In place of '+(repl.isDoc?'Dr. ':'')+cap(repl.name.toLowerCase())]:[]).concat(extra)});
+          });
+          setLast(made,m);
+          if(repl){var who=(p.role==='Doctor'?'Dr. ':'')+made[0].base;applyEvent(repl.isDoc,repl.name,targets.filter(Boolean),'Cancelled','Replaced by '+who,m,line);mc.repl=null}
+        });
+        return;
+      }
+      var unitS=findUnit(pp.clean,'s'),unitD=findUnit(pp.clean,'d');
+      /* the hospital calls off a unit */
+      if(/\b(not required|no need|not needed|don'?t need|do not need|donot need|cancel)\b/i.test(t)&&(unitS||unitD)&&!namesIn(t.split(/\b(?:not|no|don|do|cancel)\b/i)[0]).length){
+        var isDoc=/\b(doctor|sr|surgeon|radiologist|physician)\b/i.test(t)||(!!unitD&&!unitS),u=isDoc?unitD:unitS,dts=dd.dates.length?dd.dates:[m.date];
+        list.forEach(function(r){if((r.role==='Doctor')===isDoc&&r.date&&r.unit&&u&&u.split(' \u00b7 ').some(function(x){return r.unit.indexOf(x)>-1})&&dts.some(function(d){return same(d,r.date)})&&r.ts<m.ts&&r.status!=='Reached'){r.status='Cancelled';r.statusTs=m.ts;addNote(r,'Called off by hospital')}});
+        return;
+      }
+      /* status words for untitled names, or he/she */
+      if(stm){
+        var any=false,prev=0,mm,src=pp.clean;ST_RE.lastIndex=0;
+        while((mm=ST_RE.exec(src))){
+          var st=statusOf(mm[1]),chunk=src.slice(prev,mm.index),nm=namesIn(chunk);prev=mm.index+mm[0].length;
+          var note=evNote(st,findTime(src.slice(prev)));
+          if(nm.length){nm.forEach(function(n){var hit=applyEvent(false,n,dd.dates.length?dd.dates:null,st,note,m,line);if(hit.length){setLast(hit,m);any=true}})}
+          else if(PRON.test(chunk)&&!chunk.split(/\s+/).some(function(x){x=x.replace(/[^A-Za-z]/g,'');return x.length>1&&!isStop(x)})){var lr=lastFresh(m);if(lr){lr.forEach(function(r){if(st==='On the way'&&r.date>m.date){addNote(r,note);return}r.status=st;r.statusTs=m.ts;addNote(r,note)});any=true}}
+        }
+        if(any)return;
+      }
+      /* "Asif will continue the shift", "Kapil will do the shift at 250/h" */
+      var nm2=!question&&NAMED.exec(t),names=nm2?namesIn(nm2[1]):[];
+      if(names.length){
+        var sh=shiftOf(t);if(!sh&&!dd.dates.length&&m.hour>=18)sh='Night';
+        var dt=dd.dates.length?dd.dates[0]:(sh==='Night'?m.rb:m.date),made2=[];
+        names.forEach(function(n){
+          var own=mc.contacts.filter(function(r){return sameName(r.base,n)});
+          if(own.length){follow(own,t,dd,tm,unitS,m,null);notes.forEach(function(x){addNote(own[0],x)});made2.push(own[0]);return}
+          var r=upsert({role:o.untitled,untitled:true,base:n,date:dt,shift:sh,time:tm.text,unit:unitS,m:m,msg:line,hospital:o.defH,notes:notes});
+          if(mc.repl){follow([r],'',{dates:[]},{text:''},'',m,mc.repl);mc.repl=null}
+          made2.push(r);
+        });
+        setLast(made2,m);return;
+      }
+      /* "He will cover the shift from 10am" */
+      if(PRON.test(t)&&!question&&/\b(will|is|are)\b/i.test(t)&&/\b(cover|do|doing|continue|available|join)\b/i.test(t)){
+        var targets=mc.contacts.length?mc.contacts:null;
+        if(!targets&&card&&card.sender===m.sender&&m.ts-card.ts<=15*60000){
+          targets=[upsert({role:o.untitled,untitled:true,base:card.name,date:m.date,unit:card.unit,m:m,msg:line,hospital:o.defH})];card=null;
+        }
+        if(!targets)targets=lastFresh(m);
+        if(targets){follow(targets,t,dd,tm,unitS,m,mc.repl);mc.repl=null;notes.forEach(function(n){targets.forEach(function(r){addNote(r,n)})});setLast(targets,m)}
+        return;
+      }
+      if(h)ctx.h=h;
+      if(dd.dates.length){ctx.d=dd.dates;ctx.r=''}
+      if(dd.recur){ctx.r=dd.recur;ctx.d=[]}
+      if(tm.clock)ctx.t=tm.text;
+      if(unitD)ctx.u=unitD;
+    }
+    if(ctx.h||ctx.d.length||ctx.r||ctx.t||ctx.u)carries[m.sender]={ts:m.ts,h:ctx.h,d:ctx.d,r:ctx.r,t:ctx.t,u:ctx.u};
   });
+
+  /* one identity per person: same role, close name, no clashing phone */
+  var cl=[];
+  list.forEach(function(r){
+    var best=null,fresh=false;
+    if(!r.phone&&r.role!=='Doctor'){var cs=cl.filter(function(c){return c.role==='S'&&Object.keys(c.names).some(function(n){return sameName(n,r.base)})});
+      var ph=cs.filter(function(c){return c.phone}),fresh=false;if(ph.length>1){cs=cs.filter(function(c){return !c.phone});fresh=!cs.length}if(cs.length)best=cs[cs.length-1]}
+    for(var i=cl.length-1;i>=0&&!best&&!fresh;i--){var c=cl[i];
+      if(c.role!==(r.role==='Doctor'?'D':'S'))continue;
+      if(r.phone&&c.phone&&digits(r.phone)!==digits(c.phone))continue;
+      if(!Object.keys(c.names).some(function(n){return sameName(n,r.base)}))continue;
+      best=c;break}
+    if(!best){best={role:r.role==='Doctor'?'D':'S',names:{},phone:'',id:cl.length};cl.push(best)}
+    best.names[r.base]=(best.names[r.base]||0)+1;if(r.phone&&!best.phone)best.phone=r.phone;r.cl=best;
+  });
+  docPhones.forEach(function(p){cl.forEach(function(c){if(c.role==='D'&&!c.phone&&Object.keys(c.names).some(function(n){return sameName(n,p.name)}))c.phone=p.phone})});
+  cl.forEach(function(c){
+    c.name=Object.keys(c.names).sort(function(a,b){
+      var ta=toks(a).length,tb=toks(b).length,fa=c.names[a],fb=c.names[b];
+      return c.role==='D'?(tb-ta||fb-fa):(fb-fa||tb-ta)})[0];
+  });
+  var seen={},out=[];
+  list.forEach(function(r){
+    r.base=r.cl.name;r.phone=r.phone||r.cl.phone;r.key=r.role+'|'+r.cl.id;
+    r.person=display(r);r.when=[r.shift,r.time&&r.time!==r.shift?r.time:''].filter(Boolean).join(' \u00b7 ');
+    r.sort=r.date?r.date.getTime()+({Day:1,Evening:2,Night:3}[r.shift]||0)*1000:(r.label?8e15:9e15);
+    delete r.cl;
+    var k=[r.key,r.date?r.date.getTime():r.label,r.when,r.status].join('|');
+    if(!seen[k]){seen[k]=1;out.push(r)}
+  });
+  normHospitals(out);
+  return{rows:out,total:msgs.length};
 }
+function display(r){return r.role==='Doctor'?'Dr. '+r.base:r.untitled?r.base:r.role==='Nurse'?'Nurse '+r.base:(r.title||'Staff')+' '+r.base}
 function normHospitals(list){
   var g={};
   list.forEach(function(r){if(!r.hospital)return;var k=hKey(r.hospital);g[k]=g[k]||{};g[k][r.hospital]=(g[k][r.hospital]||0)+1});
@@ -326,101 +583,60 @@ function normHospitals(list){
   });
   list.forEach(function(r){if(r.hospital)r.hospital=best[hKey(r.hospital)]});
 }
-function parse(text){
-  var custom=document.getElementById('hosp').value.split(',').map(function(s){return s.trim()}).filter(Boolean);
-  var msgs=splitChat(text),raw=[],carry=null;
-  msgs.forEach(function(m){
-    var ctx={h:'',d:[],r:'',t:''};
-    if(carry&&carry.sender===m.sender&&m.ts-carry.ts<=30*60000&&m.ts>=carry.ts){ctx={h:carry.h,d:carry.d.slice(),r:carry.r,t:carry.t}}
-    m.text.split('\n').forEach(function(line){
-      line=line.replace(/<This message was edited>/g,'').replace(/^\s*(?:\d+[.)]|[-*\u2022])\s+/,'').trim();
-      if(!line||(/omitted|deleted/i.test(line)&&line.length<45))return;
-      var pp=extractPeople(line,custom),dd=findDates(pp.clean,m.date),time=findTime(dd.rest),h=findHospital(pp.clean,custom);
-      if(!pp.people.length){
-        if(h)ctx.h=h;
-        if(dd.dates.length){ctx.d=dd.dates;ctx.r=''}
-        if(dd.recur){ctx.r=dd.recur;ctx.d=[]}
-        if(time)ctx.t=time;
-        return;
-      }
-      var dates=dd.dates,recur=dd.recur;
-      if(!dates.length&&!recur){dates=ctx.d;recur=ctx.r}
-      var targets=dates.length?dates:[null];
-      var status=CANCEL.test(line)?'Cancelled':(UPDATE.test(line)?'Updated':'Scheduled');
-      var lineSpec='';var sm=SPEC_RE.exec(pp.clean);if(sm)lineSpec=specOf(sm[1]);
-      pp.people.forEach(function(p){targets.forEach(function(dt){
-        raw.push({role:p.role,title:p.title,base:p.base,spec:p.spec||(pp.people.length===1&&p.role==='Doctor'?lineSpec:''),
-          hospital:h||ctx.h,date:dt,label:dt?'':recur,time:time||ctx.t,status:status,sender:m.sender,msg:line,
-          sort:dt?dt.getTime():(recur?8e15:9e15)});
-      })});
-    });
-    carry=(ctx.h||ctx.d.length||ctx.r||ctx.t)?{sender:m.sender,ts:m.ts,h:ctx.h,d:ctx.d,r:ctx.r,t:ctx.t}:null;
-  });
-  normNames(raw);normHospitals(raw);
-  raw.forEach(function(r){r.person=display(r);r.key=r.role+'|'+r.base.toLowerCase()});
-  var fin=[];
-  raw.forEach(function(r){
-    if(r.status==='Cancelled'){
-      var hit=0,cands=fin.filter(function(p){
-        return p.status!=='Cancelled'&&p.key===r.key&&(!r.date||(p.date&&p.date.getTime()===r.date.getTime()))&&(!r.hospital||!p.hospital||hKey(p.hospital)===hKey(r.hospital));
-      });
-      if(!r.date&&cands.length)cands=[cands[cands.length-1]];
-      cands.forEach(function(p){p.status='Cancelled';hit++});
-      if(hit)return;
-    }
-    fin.push(r);
-  });
-  var seen={},out=[];
-  fin.forEach(function(r){
-    var k=[r.key,r.hospital,r.date?r.date.getTime():r.label,r.time,r.status].join('|');
-    if(!seen[k]){seen[k]=1;out.push(r)}
-  });
-  return{rows:out,total:msgs.length};
-}
 
 /* ---- render ---- */
 function uniq(k){var s={};allRows.forEach(function(r){if(r[k])s[r[k]]=1});return Object.keys(s).sort()}
 function fillSel(id,label,vals){var el=document.getElementById(id),cur=el.value;el.innerHTML='<option value="">'+label+'</option>'+vals.map(function(v){return'<option>'+esc(v)+'</option>'}).join('');if(vals.indexOf(cur)>-1)el.value=cur}
 function view(){
-  var q=document.getElementById('q').value.toLowerCase(),fr=document.getElementById('frole').value,fd=document.getElementById('fdoc').value,fh=document.getElementById('fhos').value;
-  var up=document.getElementById('upc').checked,hc=document.getElementById('hidec').checked,cp=document.getElementById('comp').checked;
+  var g=function(id){return document.getElementById(id)};
+  var q=g('q').value.toLowerCase(),fr=g('frole').value,fd=g('fdoc').value,fh=g('fhos').value,fu=g('funit').value,fs=g('fst').value;
+  var up=g('upc').checked,hc=g('hidec').checked,cp=g('comp').checked;
   var now=new Date();now=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
   rows=allRows.filter(function(r){
-    return(!fr||r.role===fr)&&(!fd||r.person===fd)&&(!fh||r.hospital===fh)
-      &&(!q||(r.person+' '+r.hospital+' '+r.spec+' '+r.msg+' '+r.sender).toLowerCase().indexOf(q)>-1)
-      &&(!up||!r.date||r.date.getTime()>=now)&&(!hc||r.status!=='Cancelled')&&(!cp||(r.hospital&&(r.date||r.label)));
+    return(!fr||r.role===fr)&&(!fd||r.person===fd)&&(!fh||r.hospital===fh)&&(!fu||r.unit===fu)&&(!fs||r.status===fs)
+      &&(!q||(r.person+' '+r.hospital+' '+r.unit+' '+r.phone+' '+r.notes.join(' ')+' '+r.msg+' '+r.sender).toLowerCase().indexOf(q)>-1)
+      &&(!up||!r.date||r.date.getTime()>=now)&&(!hc||r.status!=='Cancelled')&&(!cp||r.date||r.label);
   });
   rows.sort(function(a,b){
     var x=a[sortKey],y=b[sortKey];
-    if(x===y)return a.person<b.person?-1:a.person>b.person?1:0;
+    if(x===y)return a.sort-b.sort||(a.person<b.person?-1:a.person>b.person?1:0);
     return(x<y?-1:1)*sortDir;
   });
-  var tb=document.getElementById('rows');
-  if(!rows.length){tb.innerHTML='<tr><td colspan="7" class="empty">No rows match.</td></tr>'}
+  var tb=g('rows');
+  if(!rows.length){tb.innerHTML='<tr><td colspan="9" class="empty">No rows match.</td></tr>'}
   else tb.innerHTML=rows.map(function(r){
-    var st=r.status==='Cancelled'?'c':r.status==='Updated'?'u':'';
+    var st={Cancelled:'c','No response':'c',Reached:'k','On the way':'u',Late:'u',Updated:'u',Replacement:'u'}[r.status]||'';
     return'<tr'+(r.status==='Cancelled'?' class="cx"':'')+'><td class="date">'+(r.date?esc(fmt(r.date)):r.label?esc(r.label):'<span class="none" title="No date in the message">not stated</span>')+'</td>'
-     +'<td class="time">'+(esc(r.time)||'<span class="none">-</span>')+'</td>'
-     +'<td class="who"><strong>'+esc(r.person)+'</strong><small>'+esc(r.role+(r.spec?' \u00b7 '+r.spec:''))+'</small></td>'
+     +'<td class="time">'+(esc(r.when)||'<span class="none">-</span>')+'</td>'
+     +'<td class="who"><strong>'+esc(r.person)+'</strong><small>'+esc(r.role)+'</small></td>'
+     +'<td class="time">'+(r.phone?esc(r.phone):'<span class="none">-</span>')+'</td>'
+     +'<td>'+(r.unit?'<span class="unit">'+esc(r.unit)+'</span>':'')+'</td>'
      +'<td>'+(r.hospital?'<span class="pill">'+esc(r.hospital)+'</span>':'<span class="none">not stated</span>')+'</td>'
-     +'<td class="st"><span class="'+st+'">'+esc(r.status)+'</span></td>'
+     +'<td class="st"><span class="'+st+'">'+esc(r.status)+'</span>'+(r.notes.length?'<small>'+esc(r.notes.join(' \u00b7 '))+'</small>':'')+'</td>'
      +'<td>'+esc(r.sender)+'</td><td class="msg">'+esc(r.msg)+'</td></tr>';
   }).join('');
-  document.getElementById('count').textContent=rows.length+' of '+allRows.length+' rows';
+  g('count').textContent=rows.length+' of '+allRows.length+' rows';
 }
 function summary(){
-  var people={},hos={},check=0,can=0;
-  allRows.forEach(function(r){people[r.key]=1;if(r.hospital)hos[hKey(r.hospital)]=1;if(!r.hospital||(!r.date&&!r.label))check++;if(r.status==='Cancelled')can++});
-  document.getElementById('sum').innerHTML='<span><b>'+Object.keys(people).length+'</b> people</span><span><b>'+Object.keys(hos).length+'</b> hospitals</span><span><b>'+allRows.length+'</b> visits</span><span><b>'+can+'</b> cancelled</span><span><b>'+check+'</b> missing a date or hospital</span>';
+  var people={},n={Reached:0,Cancelled:0,'No response':0},miss=0;
+  allRows.forEach(function(r){people[r.key]=1;if(n[r.status]!=null)n[r.status]++;if(!r.date&&!r.label)miss++});
+  var docs=Object.keys(people).filter(function(k){return k.indexOf('Doctor|')===0}).length;
+  document.getElementById('sum').innerHTML='<span><b>'+Object.keys(people).length+'</b> people ('+docs+' doctors)</span><span><b>'+allRows.length+'</b> shifts</span><span><b>'+n.Reached+'</b> reached</span><span><b>'+n.Cancelled+'</b> backed out or cancelled</span><span><b>'+n['No response']+'</b> no response</span><span><b>'+miss+'</b> missing a date</span>';
+}
+function chatHospital(fname){
+  var s=String(fname||'').replace(/\.txt$/i,'').replace(/^WhatsApp\s+Chat\s*(?:with|-)?\s*/i,'').replace(/[_]+/g,' ');
+  return s.replace(/\b(locums?|staff|group|jobs?|doctors?|nurses?|nursing|roa?sters?|duty|team|ncr|chat|official|updates?)\b/gi,' ').replace(/\s+/g,' ').trim();
 }
 function load(text,name,isExample){
+  var dh=document.getElementById('defh');
+  if(!isExample&&(!dh.value||dh.dataset.auto==='1')){dh.value=chatHospital(name);dh.dataset.auto='1'}
   var p=parse(text);allRows=p.rows;
   document.getElementById('fname').textContent=name+' ('+p.total+' messages read)';
-  fillSel('fdoc','All people',uniq('person'));fillSel('fhos','All hospitals',uniq('hospital'));
+  fillSel('fdoc','All people',uniq('person'));fillSel('fhos','All hospitals',uniq('hospital'));fillSel('funit','All units',uniq('unit'));fillSel('fst','All statuses',uniq('status'));
   document.getElementById('result').hidden=false;
   var b=document.getElementById('banner');
   if(isExample){b.hidden=false;b.textContent='This is made-up example data. Upload your own chat to see your schedule.'}
-  else if(!allRows.length){b.hidden=false;b.textContent='No names found. The parser looks for Dr, Doctor, Nurse or Sister followed by a name. Check that this is the right file.'}
+  else if(!allRows.length){b.hidden=false;b.textContent='No names found. The page looks for Dr, Nurse or Sister with a name, and roster lines like "Name - phone number". Check that this is the right file.'}
   else b.hidden=true;
   summary();view();
 }
@@ -434,37 +650,46 @@ var drop=document.getElementById('drop');
 ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('over')})});
 ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('over')})});
 drop.addEventListener('drop',function(e){readFile(e.dataTransfer.files[0])});
+document.getElementById('defh').addEventListener('input',function(){this.dataset.auto=''});
 document.getElementById('reparse').addEventListener('click',function(){if(last)load(last.t,last.n,false);else loadSample()});
-['q','frole','fdoc','fhos','upc','hidec','comp'].forEach(function(id){document.getElementById(id).addEventListener('input',view)});
+['q','frole','fdoc','fhos','funit','fst','upc','hidec','comp'].forEach(function(id){document.getElementById(id).addEventListener('input',view)});
 document.querySelectorAll('th').forEach(function(th){th.addEventListener('click',function(){
   var k=th.getAttribute('data-k');sortDir=(sortKey===k)?-sortDir:1;sortKey=k;view()})});
 document.getElementById('copy').addEventListener('click',function(){
-  var tsv=['Date\tTime\tName\tRole\tSpecialty\tHospital\tStatus\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):r.label,r.time,r.person,r.role,r.spec,r.hospital,r.status,r.sender].join('\t')})).join('\n');
+  var tsv=['Date\tShift\tTime\tName\tRole\tPhone\tUnit\tHospital\tStatus\tNotes\tPosted by'].concat(rows.map(function(r){return[r.date?fmt(r.date):r.label,r.shift,r.time,r.person,r.role,r.phone,r.unit,r.hospital,r.status,r.notes.join('; '),r.sender].join('\t')})).join('\n');
   var btn=this;
   function ok(){btn.textContent='Copied';setTimeout(function(){btn.textContent='Copy table'},1500)}
   function fb(){var t=document.createElement('textarea');t.value=tsv;document.body.appendChild(t);t.select();try{document.execCommand('copy');ok()}catch(e){}t.remove()}
-  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(tsv).then(ok,fb);else fb();
+  try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(tsv).then(ok,fb);else fb()}catch(e){fb()}
 });
 
 function sampleText(){
   var t=new Date(),f=function(d){return('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'/'+d.getFullYear()},
-      p=new Date(t.getFullYear(),t.getMonth(),t.getDate()+3),day=f(t),pd=('0'+p.getDate()).slice(-2)+'/'+('0'+(p.getMonth()+1)).slice(-2);
+      p=new Date(t.getFullYear(),t.getMonth(),t.getDate()+3),day0=f(t),pd=('0'+p.getDate()).slice(-2)+'/'+('0'+(p.getMonth()+1)).slice(-2);
   return[
-    day+', 09:02 - Reception: Messages and calls are end-to-end encrypted.',
-    day+', 09:10 - Anita (Admin): Dr Mehta (Cardiologist) will visit Apollo Hospital on Wednesday 10am-1pm',
-    day+', 09:14 - Anita (Admin): Dr. Rao - Fortis Clinic - '+pd+' - 4:30 PM',
-    day+', 09:30 - Suresh: Manipal Hospital this week:',
-    day+', 09:31 - Suresh: Dr Iyer (Neurology) Thursday 11am',
-    day+', 09:31 - Suresh: Nurse Priya Friday 8am-2pm',
-    day+', 09:32 - Suresh: Sister Mary Saturday evening',
-    day+', 10:05 - Anita (Admin): Dr Sharma going to Lilavati tomorrow at 5 pm',
-    day+', 10:40 - Anita (Admin): Dr Mehta not coming Wednesday',
-    day+', 11:00 - Suresh: Dr Khan Physician - City Hospital every Monday 2pm'
+    day0+', 09:02 - Reception: Messages and calls are end-to-end encrypted.',
+    day0+', 09:10 - Anita (Admin): Dr Mehta (Cardiologist) will visit Apollo Hospital on Wednesday 10am-1pm',
+    day0+', 09:14 - Anita (Admin): Dr. Rao - Fortis Clinic - '+pd+' - 4:30 PM',
+    day0+', 09:30 - Suresh: Manipal Hospital this week:',
+    day0+', 09:31 - Suresh: Dr Iyer (Neurology) Thursday 11am',
+    day0+', 09:31 - Suresh: Nurse Priya Friday 8am-2pm',
+    day0+', 09:32 - Suresh: Sister Mary Saturday evening',
+    day0+', 10:05 - Anita (Admin): Dr Sharma going to Lilavati tomorrow at 5 pm',
+    day0+', 10:40 - Anita (Admin): Dr Mehta not coming Wednesday',
+    day0+', 11:00 - Suresh: Dr Khan Physician - City Hospital every Monday 2pm',
+    day0+', 12:20 - Locum desk: Dr. Neha kapoor will do pedia tonight 5pm to 9am @900/hr',
+    day0+', 15:10 - Locum desk: *Tonight shift roster*',
+    'Ravi - 98765 00011 (ward)',
+    'Sonal - 98765 00012 (ICU)',
+    day0+', 17:05 - Locum desk: Dr. Neha reached',
+    day0+', 20:40 - Ward desk: Sonal not responding',
+    day0+', 21:05 - Locum desk: Imran - 98765 00013',
+    'He will cover tonight\'s shift in place of Sonal'
   ].join('\n');
 }
-function loadSample(){document.getElementById('hosp').value='';last=null;load(sampleText(),'Example chat',true)}
+function loadSample(){var dh=document.getElementById('defh');document.getElementById('hosp').value='';dh.value='Sunrise Hospital';dh.dataset.auto='1';last=null;load(sampleText(),'Example chat',true)}
 document.getElementById('sample').addEventListener('click',loadSample);
-window.__parse=function(t){return parse(t).rows};
+window.__parse=function(t,o){return parse(t,o).rows};
 loadSample();
 })();
 </script>

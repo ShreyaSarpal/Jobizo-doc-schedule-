@@ -46,6 +46,7 @@ input[type=text],input[type=search],select{font:inherit;font-size:16px;color:var
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
 .bar input[type=search]{flex:1 1 200px}
 .bar select{flex:0 1 160px}
+.bar input[type=date]{font:inherit;font-size:16px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px;min-height:40px}
 .checks{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:center;margin-bottom:14px;font-size:.92rem}
 .checks label{display:flex;gap:7px;align-items:center;cursor:pointer;min-height:32px}
 .count{color:var(--muted);font-size:.9rem;margin-left:auto}
@@ -113,6 +114,10 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
       <select id="funit" aria-label="Filter by unit"></select>
       <select id="fst" aria-label="Filter by status"></select>
       <select id="fhos" aria-label="Filter by hospital"></select>
+      <select id="fyear" aria-label="Filter by year"></select>
+      <select id="fmonth" aria-label="Filter by month"><option value="">All months</option><option value="0">January</option><option value="1">February</option><option value="2">March</option><option value="3">April</option><option value="4">May</option><option value="5">June</option><option value="6">July</option><option value="7">August</option><option value="8">September</option><option value="9">October</option><option value="10">November</option><option value="11">December</option></select>
+      <input type="date" id="fdate" aria-label="Filter by date">
+      <button type="button" id="clrdate">Clear dates</button>
       <button type="button" id="copy">Copy table</button>
       <span class="count" id="count"></span>
     </div>
@@ -664,15 +669,16 @@ function normHospitals(list){
 /* ---- render ---- */
 function uniq(k){var s={};allRows.forEach(function(r){if(r[k])s[r[k]]=1});return Object.keys(s).sort()}
 function fillSel(id,label,vals){var el=document.getElementById(id),cur=el.value;el.innerHTML='<option value="">'+label+'</option>'+vals.map(function(v){return'<option>'+esc(v)+'</option>'}).join('');if(vals.indexOf(cur)>-1)el.value=cur}
+function ymd(d){return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2)}
 function view(){
   var g=function(id){return document.getElementById(id)};
   var q=g('q').value.toLowerCase(),fr=g('frole').value,fd=g('fdoc').value,fh=g('fhos').value,fu=g('funit').value,fs=g('fst').value;
-  var up=g('upc').checked,hc=g('hidec').checked,cp=g('comp').checked;
+  var fy=g('fyear').value,fmo=g('fmonth').value,fdt=g('fdate').value,up=g('upc').checked,hc=g('hidec').checked,cp=g('comp').checked;
   var now=new Date();now=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime();
   rows=allRows.filter(function(r){
     return(!fr||r.role===fr)&&(!fd||r.person===fd)&&(!fh||r.hospital===fh)&&(!fu||r.unit===fu)&&(!fs||r.status===fs)
       &&(!q||(r.person+' '+r.hospital+' '+r.unit+' '+r.phone+' '+r.notes.join(' ')+' '+r.msg+' '+r.sender).toLowerCase().indexOf(q)>-1)
-      &&(!up||!r.date||r.date.getTime()>=now)&&(!hc||(r.status!=='Cancelled'&&r.status!=='Declined by hospital'))&&(!cp||r.date||r.label);
+      &&(!fy||(r.date&&String(r.date.getFullYear())===fy))&&(fmo===''||(r.date&&String(r.date.getMonth())===fmo))&&(!fdt||(r.date&&ymd(r.date)===fdt))&&(!up||!r.date||r.date.getTime()>=now)&&(!hc||(r.status!=='Cancelled'&&r.status!=='Declined by hospital'))&&(!cp||r.date||r.label);
   });
   rows.sort(function(a,b){
     var x=a[sortKey],y=b[sortKey];
@@ -710,7 +716,7 @@ function load(text,name,isExample){
   if(!isExample&&(!dh.value||dh.dataset.auto==='1')){dh.value=chatHospital(name);dh.dataset.auto='1'}
   var p=parse(text);allRows=p.rows;
   document.getElementById('fname').textContent=name+' ('+p.total+' messages read)';
-  fillSel('fdoc','All people',uniq('person'));fillSel('fhos','All hospitals',uniq('hospital'));fillSel('funit','All units',uniq('unit'));fillSel('fst','All statuses',uniq('status'));
+  fillSel('fdoc','All people',uniq('person'));fillSel('fhos','All hospitals',uniq('hospital'));fillSel('funit','All units',uniq('unit'));fillSel('fst','All statuses',uniq('status'));var ys={};allRows.forEach(function(r){if(r.date)ys[r.date.getFullYear()]=1});fillSel('fyear','All years',Object.keys(ys).sort());
   document.getElementById('result').hidden=false;
   var b=document.getElementById('banner');
   if(isExample){b.hidden=false;b.textContent='This is made-up example data. Upload your own chat to see your schedule.'}
@@ -730,7 +736,8 @@ var drop=document.getElementById('drop');
 drop.addEventListener('drop',function(e){readFile(e.dataTransfer.files[0])});
 document.getElementById('defh').addEventListener('input',function(){this.dataset.auto=''});
 document.getElementById('reparse').addEventListener('click',function(){if(last)load(last.t,last.n,false);else loadSample()});
-['q','frole','fdoc','fhos','funit','fst','upc','hidec','comp'].forEach(function(id){document.getElementById(id).addEventListener('input',view)});
+['q','frole','fdoc','fhos','funit','fst','fyear','fmonth','fdate','upc','hidec','comp'].forEach(function(id){var el=document.getElementById(id);el.addEventListener('input',view);el.addEventListener('change',view)});
+document.getElementById('clrdate').addEventListener('click',function(){['fyear','fmonth','fdate'].forEach(function(id){document.getElementById(id).value=''});view()});
 document.querySelectorAll('th').forEach(function(th){th.addEventListener('click',function(){
   var k=th.getAttribute('data-k');sortDir=(sortKey===k)?-sortDir:1;sortKey=k;view()})});
 document.getElementById('copy').addEventListener('click',function(){

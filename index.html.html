@@ -95,8 +95,6 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
     <div class="body">
       <label class="note">Hospital for this chat, used when a message names none. Filled in from the chat's name.
         <input type="text" id="defh" placeholder="e.g. City Care Hospital"></label>
-      <label class="note">Names in rosters with no title (no Dr or Nurse) are
-        <select id="untl"><option>Nurse</option><option>Staff</option></select></label>
       <label class="note">Other hospital short names, separated by commas. 40+ well-known names are built in.
         <input type="text" id="hosp" placeholder="e.g. Sunrise, St Johns"></label>
       <div><button type="button" id="reparse">Apply</button></div>
@@ -108,7 +106,7 @@ tr.cx td:not(.msg):not(.st){text-decoration:line-through;opacity:.6}
     <p class="sum" id="sum"></p>
     <div class="bar">
       <input type="search" id="q" placeholder="Search name, unit, phone, text" aria-label="Search">
-      <select id="frole" aria-label="Filter by role"><option value="">All roles</option><option>Doctor</option><option>Nurse</option><option>Staff</option></select>
+      <select id="frole" aria-label="Filter by role"><option value="">All roles</option><option>Doctor</option><option>Nurse</option></select>
       <select id="fdoc" aria-label="Filter by person"></select>
       <select id="funit" aria-label="Filter by unit"></select>
       <select id="fst" aria-label="Filter by status"></select>
@@ -171,7 +169,7 @@ function day(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+(n||0
 function same(a,b){return !!(a&&b&&a.getTime()===b.getTime())}
 function lev(a,b){if(a===b)return 0;var m=a.length,n=b.length,p=[],i,j;if(!m)return n;if(!n)return m;for(j=0;j<=n;j++)p[j]=j;for(i=1;i<=m;i++){var prev=p[0];p[0]=i;for(j=1;j<=n;j++){var t=p[j];p[j]=Math.min(p[j]+1,p[j-1]+1,prev+(a.charAt(i-1)===b.charAt(j-1)?0:1));prev=t}}return p[n]}
 function toks(n){return String(n).toLowerCase().replace(/[^a-z\s]/g,' ').split(/\s+/).filter(Boolean)}
-function tokClose(a,b){if(a.charAt(0)!==b.charAt(0))return false;if(a.length===1||b.length===1)return true;var l=Math.min(a.length,b.length);return lev(a,b)<=(l>=6?2:l>=4?1:0)}
+function tokClose(a,b){if(a.charAt(0)!==b.charAt(0))return false;if(a.length===1||b.length===1)return true;if(a.length>=5&&a.length===b.length&&a.split('').sort().join('')===b.split('').sort().join(''))return true;var l=Math.min(a.length,b.length),d=lev(a,b);if(d<=(l>=4?1:0))return true;function sk(x){return x.replace(/[aeiouy]/g,'').replace(/(.)\1+/g,'$1').replace(/h$/,'')}return l>=6&&d<=2&&sk(a)===sk(b)}
 function sameName(x,y){
   var a=toks(x),b=toks(y);if(!a.length||!b.length)return false;
   if(!tokClose(a[0],b[0])){
@@ -226,13 +224,13 @@ function trimName(str,custom){
   var w=str.trim().split(/\s+/),keep=[],spec='';
   for(var i=0;i<w.length&&keep.length<3;i++){
     var c=w[i].replace(/[.'\u2019]+$/,'').replace(/['\u2019]s$/,'');
-    if(!c||isStop(c)||isHospWord(c,custom))break;
+    if(!c||isStop(c)||(i>0&&isHospWord(c,custom)))break;
     var sp=specOf(c);if(sp){spec=sp;break}
     keep.push(c);
   }
   return{name:cap(keep.join(' ').toLowerCase()),spec:spec,n:keep.length};
 }
-var P_DOC=/\b(?:Dr|DR|dr|Doctor|doctor|DOCTOR|Prof)\b\.?\s*([A-Za-z][A-Za-z.'\u2019]*(?:\s+[A-Za-z][A-Za-z.'\u2019]*){0,3})/g;
+var P_DOC=/\b(?:Dr|DR|dr|Doctor|doctor|DOCTOR)\b\.?\s*([A-Za-z][A-Za-z.'\u2019]*(?:\s+[A-Za-z][A-Za-z.'\u2019]*){0,3})/g;
 var P_NUR=/\b(?:(?:Staff|Head|Charge|staff|head)\s+)?(?:Nurse|nurse|NURSE|Sister|Matron)\s+([A-Z][A-Za-z.'\u2019]*(?:\s+[A-Z][A-Za-z.'\u2019]*){0,2})/g;
 var P_NUR2=/\b([A-Z][a-z]+(?:\s[A-Z][a-z]+)?)\s*[-\u2013,(]\s*(?:[Ss]taff\s+)?[Nn]urse\b(?!\s+[A-Z])/g;
 var P_STF=/\b(Technician|Pharmacist|Physiotherapist|Physio|Therapist|Paramedic|Technologist)\s+([A-Z][A-Za-z.'\u2019]*(?:\s+[A-Z][A-Za-z.'\u2019]*){0,2})/g;
@@ -250,7 +248,7 @@ function extractPeople(line,custom){
       }
     }
   }
-  run(P_DOC,'Doctor',1);run(P_NUR,'Nurse',1);run(P_NUR2,'Nurse',1);run(P_STF,'Staff',2,1);
+  run(P_DOC,'Doctor',1);run(P_NUR,'Nurse',1);run(P_NUR2,'Nurse',1);run(P_STF,'Nurse',2,1);
   var seen={},out=[];
   found.forEach(function(p){var k=p.role+p.base.toLowerCase();if(!seen[k]){seen[k]=1;out.push(p)}});
   return{people:out,clean:masked};
@@ -372,10 +370,10 @@ function statusOf(k){
 /* ---- build rows ---- */
 function opts(){
   return{custom:document.getElementById('hosp').value.split(',').map(function(s){return s.trim()}).filter(Boolean),
-    defH:document.getElementById('defh').value.trim(),untitled:document.getElementById('untl').value||'Nurse'};
+    defH:document.getElementById('defh').value.trim(),untitled:'Nurse'};
 }
 function parse(text,o){
-  o=o||opts();var custom=o.custom;
+  o=o||opts();o.untitled='Nurse';var custom=o.custom;
   var msgs=splitChat(text),list=[],seq=0,carries={},lastOffer=null,docCard=null,req=null,askers={},lastS=null,card=null,docPhones=[];
   function addNote(r,n){if(n&&r.notes.indexOf(n)<0)r.notes.push(n)}
   function newRow(x){
@@ -544,7 +542,8 @@ function parse(text,o){
         names.forEach(function(n){
           var own=mc.contacts.filter(function(r){return sameName(r.base,n)});
           if(own.length){follow(own,t,dd,tm,unitS,m,null);notes.forEach(function(x){addNote(own[0],x)});made2.push(own[0]);return}
-          var r=upsert({role:o.untitled,untitled:true,base:n,date:dt,shift:sh,time:tm.text,unit:unitS,m:m,msg:line,hospital:o.defH,notes:notes});
+          var isDr=new RegExp('\\bdr\\.?\\s*'+n.split(' ')[0],'i').test(nm2[1]);
+          var r=upsert({role:isDr?'Doctor':o.untitled,untitled:!isDr,base:n,date:dt,shift:sh,time:tm.text,unit:unitS,m:m,msg:line,hospital:o.defH,notes:notes});
           if(mc.repl){follow([r],'',{dates:[]},{text:''},'',m,mc.repl);mc.repl=null}
           made2.push(r);
         });
@@ -602,7 +601,7 @@ function parse(text,o){
   normHospitals(out);
   return{rows:out,total:msgs.length};
 }
-function display(r){return r.role==='Doctor'?'Dr. '+r.base:r.untitled?r.base:r.role==='Nurse'?'Nurse '+r.base:(r.title||'Staff')+' '+r.base}
+function display(r){return r.role==='Doctor'?'Dr. '+r.base:r.untitled?r.base:(r.title||'Nurse')+' '+r.base}
 function normHospitals(list){
   var g={};
   list.forEach(function(r){if(!r.hospital)return;var k=hKey(r.hospital);g[k]=g[k]||{};g[k][r.hospital]=(g[k][r.hospital]||0)+1});
